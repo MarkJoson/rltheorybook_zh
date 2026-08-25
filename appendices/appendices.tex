@@ -1,0 +1,910 @@
+% Compile with: xelatex appendices.tex
+\documentclass[9pt,a4paper]{extarticle}
+\usepackage[UTF8]{ctex}
+\setmainfont{DejaVu Serif}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage{booktabs,longtable,array}
+\usepackage{xcolor,hyperref,tcolorbox,enumitem,float}
+\tcbuselibrary{breakable,skins}
+\hypersetup{colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black}
+\setlist{nosep,leftmargin=2em}
+\linespread{1}\selectfont
+\setlength{\parskip}{0.35em plus 0.1em minus 0.1em}
+\setlength{\parindent}{2em}
+\newtcolorbox{explanationbox}[1][]{breakable,colback=yellow!5,colframe=orange!65!black,title={【讲义讲解】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{annotationbox}[2][]{breakable,colback=blue!3,colframe=blue!55!black,title={【#2】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{referencebox}[1][]{breakable,colback=green!3,colframe=green!45!black,title={【参考说明】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newcommand{\SourceAnchor}[1]{\hypertarget{#1}{}}
+\input{formal_blocks.tex}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Prb}{\mathbb P}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\newcommand{\argmin}{\operatorname*{arg\,min}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\poly}{\operatorname{poly}}
+\newcommand{\KL}{\operatorname{KL}}
+
+\begin{document}
+\SourceAnchor{src-part05-title}
+\ifdefined\RLBookMaster\else
+\title{第五部分：附录\\浓缩不等式、线性可实现性下界与全书参考文献}
+\author{}
+\date{}
+\maketitle
+\input{copyright_notice.tex}
+\tableofcontents
+\fi
+
+\appendix
+\SourceAnchor{src-appA-chapter}
+\section{浓缩不等式}
+本附录汇集全书使用的标准浓缩不等式。
+
+\subsection{标量浓缩}
+\SourceAnchor{src-appA-lemA01}
+\begin{bookobject}{Lemma}{A.1}{引理 A.1（Hoeffding 不等式）}
+设 $X_1,\ldots,X_n$ 独立同分布，均值为 $\mu$，并令
+$\overline X_n=n^{-1}\sum_{i=1}^{n}X_i$。若几乎处处
+$X_i\in[b_-,b_+]$，则任意 $\varepsilon>0$ 满足
+\[
+ \Prb(\overline X_n-\mu\ge\varepsilon)
+ \le\exp\left(-\frac{2n\varepsilon^2}{(b_+-b_-)^2}\right),
+ \quad
+ \Prb(\mu-\overline X_n\ge\varepsilon)
+ \le\exp\left(-\frac{2n\varepsilon^2}{(b_+-b_-)^2}\right).
+\]
+等价地，
+\[
+ \Prb(|\overline X_n-\mu|\ge\varepsilon)
+ \le2\exp\left(-\frac{2n\varepsilon^2}{(b_+-b_-)^2}\right).
+\]
+反解双侧界可得：以至少 $1-\delta$ 的概率，
+\[
+ |\overline X_n-\mu|
+ \le(b_+-b_-)\sqrt{\frac{\log(2/\delta)}{2n}}.
+\]
+\end{bookobject}
+
+\subsection{次高斯随机变量}
+\SourceAnchor{src-appA-defA02}
+\begin{bookobject}{Definition}{A.2}{定义 A.2（次高斯随机变量）}
+若对所有 $\lambda\in\mathbb R$，
+\[
+ \E\exp[\lambda(X-\E X)]\le\exp(\lambda^2\sigma^2/2),
+\]
+则称实随机变量 $X$ 为 $\sigma$-次高斯。中心高斯变量
+$X\sim\mathcal N(0,\sigma^2)$ 是 $\sigma$-次高斯。
+\end{bookobject}
+
+\SourceAnchor{src-appA-thmA03}
+\begin{bookobject}{Theorem}{A.3}{定理 A.3（次高斯尾界）}
+若 $X$ 为 $\sigma$-次高斯，则对任意 $\varepsilon>0$，
+\[
+ \Prb(X-\E X\ge\varepsilon)\le e^{-\varepsilon^2/(2\sigma^2)},
+ \qquad
+ \Prb(|X-\E X|\ge\varepsilon)\le2e^{-\varepsilon^2/(2\sigma^2)}.
+\]
+\end{bookobject}
+
+\SourceAnchor{src-appA-lemA04}
+\begin{bookobject}{Lemma}{A.4}{引理 A.4（缩放与求和的稳定性）}
+若 $X$ 是 $\sigma$-次高斯，则任意 $c\in\mathbb R$ 下 $cX$ 是
+$|c|\sigma$-次高斯。若独立变量 $X_1,X_2$ 分别为
+$\sigma_1$-与 $\sigma_2$-次高斯，则 $X_1+X_2$ 是
+$\sqrt{\sigma_1^2+\sigma_2^2}$-次高斯。
+\end{bookobject}
+
+\subsection{鞅浓缩}
+\SourceAnchor{src-appA-thmA05}
+\begin{bookobject}{Theorem}{A.5}{定理 A.5（Hoeffding--Azuma：条件次高斯形式）}
+令 $(\mathcal F_t)_{t\ge0}$ 为滤过，$(X_t)_{t=1}^{N}$ 为鞅差序列，即
+$X_t$ 对 $\mathcal F_t$ 可测且
+$\E[X_t\mid\mathcal F_{t-1}]=0$。假设给定
+$\mathcal F_{t-1}$ 后 $X_t$ 条件 $\sigma_t$-次高斯：对所有
+$\lambda\in\mathbb R$，
+\[
+ \E[e^{\lambda X_t}\mid\mathcal F_{t-1}]
+ \le e^{\lambda^2\sigma_t^2/2}\quad\text{a.s.}
+\]
+则任意 $\varepsilon>0$ 下
+\[
+ \Prb\left(\sum_{t=1}^{N}X_t\ge\varepsilon\right)
+ \le\exp\left(-\frac{\varepsilon^2}{2\sum_{t=1}^{N}\sigma_t^2}\right),
+\]
+\[
+ \Prb\left(\left|\sum_{t=1}^{N}X_t\right|\ge\varepsilon\right)
+ \le2\exp\left(-\frac{\varepsilon^2}{2\sum_{t=1}^{N}\sigma_t^2}\right).
+\]
+\end{bookobject}
+
+\SourceAnchor{src-appA-lemA06}
+\begin{bookobject}{Lemma}{A.6}{引理 A.6（Bernstein 不等式：独立同分布）}
+设 $X_1,\ldots,X_n$ 独立，$\mu=\E X_i$，
+$\operatorname{Var}(X_i)\le\sigma^2$，且几乎处处
+$|X_i-\mu|\le b$。则
+\[
+ \Prb(\overline X_n-\mu\ge\varepsilon)
+ \le\exp\left(-\frac{n\varepsilon^2}{2\sigma^2+2b\varepsilon/3}\right),
+\]
+双侧概率至多为右端的两倍。特别地，以至少 $1-\delta$ 的概率，
+\[
+ |\overline X_n-\mu|
+ \le\sqrt{\frac{2\sigma^2\log(2/\delta)}n}
+ +\frac{2b\log(2/\delta)}{3n}.
+\]
+\end{bookobject}
+
+\SourceAnchor{src-appA-lemA07}
+\begin{bookobject}{Lemma}{A.7}{引理 A.7（Freedman 不等式：鞅 Bernstein）}
+令 $(X_t)_{t=1}^{n}$ 为关于 $(\mathcal F_t)$ 的鞅差序列，且
+$|X_t|\le M$ 几乎处处。定义可预测二次变差
+\[
+ V_n=\sum_{t=1}^{n}\E[X_t^2\mid\mathcal F_{t-1}].
+\]
+则任意 $u>0$ 下
+\[
+ \Prb\left(\sum_{i=1}^{n}X_i\ge u\right)
+ \le\exp\left(-\frac{u^2}{2V_n+Mu/3}\right).
+\]
+\end{bookobject}
+
+\begin{annotationbox}[Hoeffding、Bernstein 与 Freedman 如何选]{易错点}
+Hoeffding 只利用取值范围；Bernstein 额外利用方差，方差小时更尖锐；Freedman 则把 Bernstein 的方差敏感性推广到适应性数据，用可预测二次变差替代固定方差。在线 RL 的数据依赖历史，不能把同一策略下看似相似的样本直接当作独立样本套用 Bernstein，通常必须验证鞅差条件。
+\end{annotationbox}
+
+\subsection{离散分布的浓缩界}
+\SourceAnchor{src-appA-propA08}
+\begin{bookobject}{Proposition}{A.8}{命题 A.8（离散分布浓缩）}
+设离散变量 $Z$ 支持于 $\{1,\ldots,d\}$，分布为
+$q\in\Delta([d])$，$\widehat q$ 是 $N$ 个独立样本的经验分布。则以至少 $1-\delta$ 的概率，
+\[
+ \|\widehat q-q\|_2
+ \le\frac1{\sqrt N}+\sqrt{\frac{\log(1/\delta)}{2N}},
+\]
+从而
+\[
+ \|\widehat q-q\|_1
+ \le\sqrt d\left(\frac1{\sqrt N}
+ +\sqrt{\frac{\log(1/\delta)}{2N}}\right).
+\]
+这是有界差分/McDiarmid 方法的标准应用。
+\end{bookobject}
+
+\subsection{自归一化界与最小二乘}
+\SourceAnchor{src-appA-lemA09}
+\begin{bookobject}{Lemma}{A.9}{引理 A.9（向量鞅的自归一化界）}
+令 $(\varepsilon_t)_{t\ge1}$ 适应于 $(\mathcal F_t)_{t\ge0}$，满足
+$\E[\varepsilon_t\mid\mathcal F_{t-1}]=0$，并在给定
+$\mathcal F_{t-1}$ 后条件 $\sigma$-次高斯。令
+$X_t\in\mathbb R^d$ 适应，$V_0\in\mathbb R^{d\times d}$ 正定，并定义
+\[
+ V_t=V_0+\sum_{i=1}^{t}X_iX_i^\top.
+\]
+对任意 $\delta\in(0,1)$，以至少 $1-\delta$ 的概率，对所有
+$t\ge1$ 同时成立
+\[
+ \left\|\sum_{i=1}^{t}X_i\varepsilon_i\right\|_{V_t^{-1}}
+ \le\sigma\sqrt{2\log\left(
+ \frac{\det(V_t)^{1/2}\det(V_0)^{-1/2}}\delta\right)}.
+\]
+等价地，两边平方后右端为
+$2\sigma^2\log(\det(V_t)^{1/2}\det(V_0)^{-1/2}/\delta)$。
+\end{bookobject}
+
+\SourceAnchor{src-appA-thmA10}
+\begin{bookobject}{Theorem}{A.10}{定理 A.10（固定设计的 OLS）}
+给定固定设计 $x_1,\ldots,x_N\in\mathbb R^d$ 和响应
+$y_i=\langle\theta^\star,x_i\rangle+\varepsilon_i$，其中噪声独立、均值为零且为 $\sigma$-次高斯。令
+\[
+ \Lambda=\frac1N\sum_{i=1}^{N}x_ix_i^\top
+\]
+可逆，普通最小二乘估计为
+\[
+ \widehat\theta=\Lambda^{-1}\left(\frac1N\sum_{i=1}^{N}x_iy_i\right).
+\]
+则对任意 $\delta\in(0,1)$，以至少 $1-\delta$ 的概率，
+\[
+ \|\widehat\theta-\theta^\star\|_\Lambda
+ \le\sigma\frac{\sqrt d+\sqrt{2\log(1/\delta)}}{\sqrt N},
+\]
+并因此
+\[
+ \|\widehat\theta-\theta^\star\|_\Lambda^2
+ \le\sigma^2\frac{d+2\sqrt{2d\log(1/\delta)}+2\log(1/\delta)}N.
+\]
+该界也可由
+$\widehat\theta-\theta^\star=\Lambda^{-1}N^{-1}\sum_ix_i\varepsilon_i$ 出发，把相应白化向量看作 $d$ 维次高斯向量得到。
+\end{bookobject}
+
+\SourceAnchor{src-appA-lemA11}
+\begin{bookobject}{Lemma}{A.11}{引理 A.11（有限函数类的最小二乘泛化界）}
+令 $(X_i,Y_i)_{i=1}^{n}$ 独立同分布，$X_i\sim\nu$，且
+$Y_i\in[0,B]$。定义
+$f^\star(x)=\E[Y\mid X=x]\in[0,B]$。令有限类
+$\mathcal F\subseteq\{f:\mathcal X\to[0,B]\}$，
+\[
+ \varepsilon_{\rm approx}=min_{f\in\mathcal F}
+ \|f-f^\star\|_{2,\nu}^2,
+ \qquad
+ \widehat f\in\argmin_{f\in\mathcal F}
+ \sum_{i=1}^{n}(f(X_i)-Y_i)^2.
+\]
+则以至少 $1-\delta$ 的概率，
+\[
+ \|\widehat f-f^\star\|_{2,\nu}^2
+ \le\frac{20B^2\ln(2|\mathcal F|/\delta)}n
+ +3\varepsilon_{\rm approx}.
+\]
+\end{bookobject}
+
+\textbf{证明。}对 $f\in\mathcal F$ 定义超额损失
+\[
+ z_i^f=(f(X_i)-Y_i)^2-(f^\star(X_i)-Y_i)^2.
+\]
+直接展开得
+$z_i^f=(f(X_i)-f^\star(X_i))(f(X_i)+f^\star(X_i)-2Y_i)$。
+因此 $|z_i^f|\le B^2$，并由
+$\E[Y_i\mid X_i]=f^\star(X_i)$ 得
+\[
+ \E z_i^f=\|f-f^\star\|_{2,\nu}^2=:u_f,
+ \qquad
+ \operatorname{Var}(z_i^f)\le4B^2u_f.
+\]
+令 $L=\ln(2|\mathcal F|/\delta)$。对 $z_i^f$ 与 $-z_i^f$ 应用 Bernstein 并对 $f$ 作并合界，以至少 $1-\delta$ 的概率同时有
+\SourceAnchor{src-appA-eqA01}
+\begin{equation}
+ \left|\frac1n\sum_{i=1}^{n}z_i^f-u_f\right|
+ \le\sqrt{\frac{8B^2u_fL}{n}}+\frac{2B^2L}{3n}.
+ \tag{A.1}
+\end{equation}
+取 $\widetilde f\in\argmin_{f\in\mathcal F}\|f-f^\star\|_{2,\nu}^2$。由 $\widehat f$ 的经验风险最优性，对 $\widehat f,\widetilde f$ 各用一次式 (A.1)，得到
+\[
+ u_{\widehat f}\le u_{\widetilde f}
+ +\sqrt{\frac{8B^2u_{\widetilde f}L}{n}}
+ +\frac{4B^2L}{3n}
+ +\sqrt{\frac{8B^2u_{\widehat f}L}{n}}.
+\]
+令 $\alpha=8B^2L/n$、$\beta=2B^2L/(3n)$。依次使用
+$\sqrt{\alpha u}\le u/2+\alpha/2$ 与
+$2\sqrt{\alpha\varepsilon}\le\alpha+\varepsilon$，可得
+\[
+ u_{\widehat f}\le3u_{\widetilde f}+2\alpha+4\beta
+ \le3\varepsilon_{\rm approx}+\frac{20B^2L}{n}.
+\]
+证毕。\(\square\)
+
+\subsection{其他界}
+\subsubsection{覆盖数与通过 \texorpdfstring{$\varepsilon$}{epsilon}-网的一致化}
+本节给出第 7 章使用的若干 $\varepsilon$-网界。函数使用
+$\|f\|_\infty=\sup_s|f(s)|$，向量使用 Euclidean 范数，矩阵使用 Frobenius 范数。
+
+\SourceAnchor{src-appA-defA12}
+\begin{bookobject}{Definition}{A.12}{定义 A.12（$\varepsilon$-网与覆盖数）}
+令 $(\mathcal X,d)$ 为度量空间、$\mathcal F\subseteq\mathcal X$。若
+$\mathcal N\subseteq\mathcal F$ 且每个 $f\in\mathcal F$ 都存在
+$\widetilde f\in\mathcal N$ 使 $d(f,\widetilde f)\le\varepsilon$，则称
+$\mathcal N$ 是 $\mathcal F$ 的 $\varepsilon$-网。内部覆盖数为
+\[
+ N(\mathcal F,\varepsilon,d)=
+ \min\{|\mathcal N|:\mathcal N\subseteq\mathcal F
+ \text{ 是 }\mathcal F\text{ 的 }\varepsilon\text{-网}\}.
+\]
+\end{bookobject}
+
+\SourceAnchor{src-appA-lemA13}
+\begin{bookobject}{Lemma}{A.13}{引理 A.13（Euclidean 球的体积界）}
+令 $B_2^m(R)=\{x\in\mathbb R^m:\|x\|_2\le R\}$。任意
+$\varepsilon\in(0,2R]$ 下
+\[
+ N(B_2^m(R),\varepsilon,\|\cdot\|_2)
+ \le\left(1+\frac{2R}{\varepsilon}\right)^m.
+\]
+\end{bookobject}
+
+\textbf{证明。}取球内极大的 $\varepsilon$-分离集 $S$；极大性说明它也是
+$\varepsilon$-网。以 $S$ 中各点为心、半径 $\varepsilon/2$ 的球互不相交，并都包含在半径
+$R+\varepsilon/2$ 的球内。比较体积即得
+$|S|\le((R+\varepsilon/2)/(\varepsilon/2))^m$。\(\square\)
+
+\SourceAnchor{src-appA-lemA14}
+\begin{bookobject}{Lemma}{A.14}{引理 A.14（最大值与截断是 $\|\cdot\|_\infty$ 压缩）}
+令 $\{g_a\}_{a\in\mathcal A}$、$\{\widetilde g_a\}_{a\in\mathcal A}$ 为
+$\mathcal S$ 上实函数，并定义
+$G(s)=\max_ag_a(s)$、$\widetilde G(s)=\max_a\widetilde g_a(s)$，则
+\[
+ \|G-\widetilde G\|_\infty
+ \le\sup_{a\in\mathcal A}\|g_a-\widetilde g_a\|_\infty.
+\]
+此外，$M>0$ 时
+$\clip_{[0,M]}(x)=\min\{M,\max\{0,x\}\}$ 满足
+\[
+ \|\clip_{[0,M]}\circ u-\clip_{[0,M]}\circ\widetilde u\|_\infty
+ \le\|u-\widetilde u\|_\infty.
+\]
+\end{bookobject}
+
+\textbf{证明。}逐点有
+$\max_ag_a-\max_a\widetilde g_a\le\max_a(g_a-\widetilde g_a)$；交换两组函数得到双侧界。截断映射在 $\mathbb R$ 上是 $1$-Lipschitz。\(\square\)
+
+\SourceAnchor{src-appA-lemA15}
+\begin{bookobject}{Lemma}{A.15}{引理 A.15（乐观价值函数类的覆盖数）}
+假设 $\sup_{s,a}\|\phi(s,a)\|_2\le1$。固定
+$L,B,\lambda>0$、$H\ge1$。当
+$\|w\|_2\le L$、$\beta\in[0,B]$、$\Lambda\succeq\lambda I$ 时定义
+\[
+ f_{w,\beta,\Lambda}(s)=\clip_{[0,H]}
+ \left(\max_{a\in\mathcal A}\left[
+ w^\top\phi(s,a)+\beta\sqrt{\phi(s,a)^\top\Lambda^{-1}\phi(s,a)}
+ \right]\right),
+\]
+并令 $\mathcal F$ 为这些函数的集合。对任意
+$\varepsilon\in(0,1]$，
+\[
+ \log N(\mathcal F,\varepsilon,\|\cdot\|_\infty)
+ \le d\log\left(1+\frac{6L}{\varepsilon}\right)
+ +\log\left(1+\frac{6B}{\sqrt\lambda\varepsilon}\right)
+ +\frac{d(d+1)}2\log\left(1+\frac{18B^2\sqrt d}{\lambda\varepsilon^2}\right).
+\]
+若在最大值内加入任意固定有界偏移 $u(s,a)$，同一覆盖界仍成立，因为偏移在成对函数差中抵消。
+\end{bookobject}
+
+\textbf{证明。}固定两组三元组 $(w,\beta,\Lambda)$ 和
+$(\widetilde w,\widetilde\beta,\widetilde\Lambda)$。对每个 $(s,a)$ 记
+\[
+\begin{aligned}
+ g(s,a)&=w^\top\phi(s,a)
+ +\beta\sqrt{\phi(s,a)^\top\Lambda^{-1}\phi(s,a)},\\
+ \widetilde g(s,a)&=\widetilde w^\top\phi(s,a)
+ +\widetilde\beta\sqrt{\phi(s,a)^\top\widetilde\Lambda^{-1}\phi(s,a)}.
+\end{aligned}
+\]
+由引理 A.14，
+\[
+ \|f_{w,\beta,\Lambda}-f_{\widetilde w,\widetilde\beta,\widetilde\Lambda}\|_\infty
+ \le\sup_{s,a}|g(s,a)-\widetilde g(s,a)|.
+\]
+对固定 $(s,a)$，三角不等式把右端分成
+\[
+\begin{aligned}
+ |g-\widetilde g|
+ &\le |(w-\widetilde w)^\top\phi|
+ +|\beta-\widetilde\beta|\sqrt{\phi^\top\Lambda^{-1}\phi}\\
+ &\quad+\widetilde\beta\left|
+ \sqrt{\phi^\top\Lambda^{-1}\phi}
+ -\sqrt{\phi^\top\widetilde\Lambda^{-1}\phi}\right|.
+\end{aligned}
+\]
+利用 $|\sqrt u-\sqrt v|\le\sqrt{|u-v|}$、
+$\Lambda\succeq\lambda I$、$\widetilde\beta\le B$ 和 $\|\phi\|_2\le1$，有
+\[
+ |\phi^\top(\Lambda^{-1}-\widetilde\Lambda^{-1})\phi|
+ \le\|\Lambda^{-1}-\widetilde\Lambda^{-1}\|_2\|\phi\|_2^2
+ \le\|\Lambda^{-1}-\widetilde\Lambda^{-1}\|_F,
+\]
+因而
+\[
+ \sup_{s,a}|g-\widetilde g|
+ \le\|w-\widetilde w\|_2
+ +\frac{|\beta-\widetilde\beta|}{\sqrt\lambda}
+ +B\sqrt{\|\Lambda^{-1}-\widetilde\Lambda^{-1}\|_F}.
+\]
+分别为 $w$ 构造半径 $\varepsilon/3$ 的网，为 $\beta$ 构造半径
+$\sqrt\lambda\varepsilon/3$ 的区间网，为 $\Lambda^{-1}$ 构造半径
+$(\varepsilon/(3B))^2$ 的 Frobenius 网。
+$w$ 网大小至多 $(1+6L/\varepsilon)^d$；$\beta$ 网大小至多
+$1+6B/(\sqrt\lambda\varepsilon)$。对称矩阵空间维数为
+$d(d+1)/2$，且 $\|\Lambda^{-1}\|_F\le\sqrt d/\lambda$，所以由引理 A.13，第三张网的大小至多
+\[
+ \left(1+\frac{2(\sqrt d/\lambda)}{(\varepsilon/(3B))^2}\right)^{d(d+1)/2}
+ =\left(1+\frac{18B^2\sqrt d}{\lambda\varepsilon^2}\right)^{d(d+1)/2}.
+\]
+三张网取直积便得到 $\mathcal F$ 的 $\varepsilon$-网；将三个网大小相乘后取对数，即为所述界。\(\square\)
+
+\SourceAnchor{src-appA-lemA16}
+\begin{bookobject}{Lemma}{A.16}{引理 A.16（通过 $\varepsilon$-网的一致自归一化界）}
+令 $(x_t)_{t\ge0}\subset\mathbb R^d$ 适应于滤过
+$(\mathcal F_t)$，且 $\|x_t\|_2\le1$。定义
+\[
+ \Lambda_n=\lambda I+\sum_{t=0}^{n-1}x_tx_t^\top,\qquad\lambda>0.
+\]
+令 $\mathcal F$ 是从 $\mathcal S$ 到 $[0,H]$ 的函数类。对每个
+$f\in\mathcal F$，序列 $\varepsilon_t(f)$ 对 $\mathcal F_{t+1}$ 可测，满足
+$\E[\varepsilon_t(f)\mid\mathcal F_t]=0$、
+$|\varepsilon_t(f)|\le H$，并假设
+\SourceAnchor{src-appA-eqA02}
+\begin{equation}
+ |\varepsilon_t(f)-\varepsilon_t(g)|
+ \le2\|f-g\|_\infty
+ \quad\text{a.s.，对所有 }t.
+ \tag{A.2}
+\end{equation}
+固定 $\varepsilon\in(0,1]$，令 $\mathcal N_\varepsilon$ 是
+$\mathcal F$ 的 $\varepsilon$-网。对任意 $\delta\in(0,1)$，以至少
+$1-\delta$ 的概率，对所有 $n\ge1$、$f\in\mathcal F$ 同时成立
+\[
+ \left\|\sum_{t=0}^{n-1}x_t\varepsilon_t(f)\right\|_{\Lambda_n^{-1}}
+ \le H\sqrt{2\log\left(
+ \frac{\det(\Lambda_n)^{1/2}\det(\lambda I)^{-1/2}
+ |\mathcal N_\varepsilon|}{\delta}\right)}+2\varepsilon\sqrt n.
+\]
+\end{bookobject}
+
+\textbf{证明。}对每个固定
+$\widetilde f\in\mathcal N_\varepsilon$ 应用引理 A.9，令
+$V_0=\lambda I$、失败概率为 $\delta/|\mathcal N_\varepsilon|$，再作并合界。对任意 $f$ 选
+$\|f-\widetilde f\|_\infty\le\varepsilon$ 的网点，分解
+\[
+ \sum_tx_t\varepsilon_t(f)=
+ \sum_tx_t\varepsilon_t(\widetilde f)
+ +\sum_tx_t[\varepsilon_t(f)-\varepsilon_t(\widetilde f)].
+\]
+令 $u_t=\varepsilon_t(f)-\varepsilon_t(\widetilde f)$，由式 (A.2) 有
+$\|u\|_2\le2\varepsilon\sqrt n$。写
+$X=[x_0,\ldots,x_{n-1}]$，Woodbury 恒等式给出
+$X^\top(\lambda I+XX^\top)^{-1}X\preceq I$，故
+$\|Xu\|_{\Lambda_n^{-1}}\le\|u\|_2$。三角不等式完成证明。\(\square\)
+
+\SourceAnchor{src-appA-corA17}
+\begin{bookobject}{Corollary}{A.17}{推论 A.17（乐观价值函数类上的一致置信）}
+固定阶段 $h$ 和回合预算 $K\ge2$。令 $\mathcal F_i$ 包含截至第 $i$ 回合阶段 $h$ 的交互历史，并定义
+\[
+ x_i=\phi(s_h^i,a_h^i),\quad s_{i+1}=s_{h+1}^i,
+ \quad\Lambda_k=\lambda I+\sum_{i=0}^{k-1}x_ix_i^\top,
+\]
+其中 $\lambda\ge1$、$\|x_i\|_2\le1$。令 $\mathcal F$ 是引理 A.15 的乐观价值函数类。假设对每个 $f\in\mathcal F$ 都存在
+$w_f^\star\in\mathbb R^d$，使
+\SourceAnchor{src-appA-eqA03}
+\begin{equation}
+ \E[f(s_{i+1})\mid\mathcal F_i]=x_i^\top w_f^\star,
+ \qquad \|w_f^\star\|_2\le H\sqrt d.
+ \tag{A.3}
+\end{equation}
+定义 ridge 估计与模型算子
+\[
+ \widehat w_f^k=\Lambda_k^{-1}\sum_{i=0}^{k-1}x_if(s_{i+1}),
+ \quad
+ (\widehat P_kf)(s,a)=\phi(s,a)^\top\widehat w_f^k,
+ \quad
+ (P^\star f)(s,a)=\phi(s,a)^\top w_f^\star.
+\]
+取 $\varepsilon=K^{-1/2}$。以至少 $1-\delta$ 的概率，对所有
+$k\le K$、$f\in\mathcal F$、$(s,a)$ 同时有
+\[
+ |(\widehat P_kf)(s,a)-(P^\star f)(s,a)|
+ \le\beta_{K,\delta}\|\phi(s,a)\|_{\Lambda_k^{-1}},
+\]
+其中可取
+\[
+ \beta_{K,\delta}=H\sqrt{d\log(1+K/\lambda)
+ +2\log\frac{N(\mathcal F,\varepsilon,\|\cdot\|_\infty)}\delta}
+ +2+\sqrt\lambda H\sqrt d.
+\]
+引理 A.15 进一步给出
+\begin{align*}
+ \log N(\mathcal F,\varepsilon,\|\cdot\|_\infty)
+ &\le d\log(1+6L\sqrt K)
+ +\log\left(1+\frac{6B\sqrt K}{\sqrt\lambda}\right)\\
+ &\quad+\frac{d(d+1)}2
+ \log\left(1+\frac{18B^2\sqrt d K}{\lambda}\right).
+\end{align*}
+若 $L,B$ 多项式有界，则关于 $(K,1/\delta)$ 有
+$\beta_{K,\delta}=\widetilde O(Hd)$。
+\end{bookobject}
+
+\textbf{证明。}对 $f\in\mathcal F$ 定义噪声
+\[
+ \varepsilon_i(f)=f(s_{i+1})-\E[f(s_{i+1})\mid\mathcal F_i].
+\]
+则 $(\varepsilon_i(f))_{i\ge0}$ 是鞅差序列，且
+$|\varepsilon_i(f)|\le H$。对任意 $f,g\in\mathcal F$，
+\[
+\begin{aligned}
+ |\varepsilon_i(f)-\varepsilon_i(g)|
+ &\le |f(s_{i+1})-g(s_{i+1})|
+ +\left|\E[f(s_{i+1})-g(s_{i+1})\mid\mathcal F_i]\right|\\
+ &\le2\|f-g\|_\infty,
+\end{aligned}
+\]
+所以式 (A.2) 成立。对该函数类应用引理 A.16，并取
+$\varepsilon=K^{-1/2}$。在概率至少 $1-\delta$ 的同一事件上，对所有 $k\le K$ 和 $f\in\mathcal F$，
+\[
+ \left\|\sum_{i=0}^{k-1}x_i\varepsilon_i(f)\right\|_{\Lambda_k^{-1}}
+ \le H\sqrt{2\log\!\left(
+ \frac{\det(\Lambda_k)^{1/2}\det(\lambda I)^{-1/2}
+ N(\mathcal F,\varepsilon,\|\cdot\|_\infty)}{\delta}
+ \right)}+2\varepsilon\sqrt k.
+\]
+由于 $\Lambda_k\preceq(\lambda+k)I$，
+\[
+ \det(\Lambda_k)\det(\lambda I)^{-1}
+ \le(1+k/\lambda)^d\le(1+K/\lambda)^d,
+ \qquad 2\varepsilon\sqrt k\le2.
+\]
+故上式至多为
+\[
+ H\sqrt{d\log(1+K/\lambda)
+ +2\log\frac{N(\mathcal F,\varepsilon,\|\cdot\|_\infty)}\delta}+2.
+\]
+另一方面，由式 (A.3)，
+\[
+ \widehat w_f^k-w_f^\star
+ =\Lambda_k^{-1}\sum_{i=0}^{k-1}x_i\varepsilon_i(f)
+ -\lambda\Lambda_k^{-1}w_f^\star.
+\]
+因此对任意 $(s,a)$，Cauchy--Schwarz 不等式给出
+\[
+\begin{aligned}
+ |(\widehat P_kf-P^\star f)(s,a)|
+ &\le\|\phi(s,a)\|_{\Lambda_k^{-1}}
+ \left\|\sum_{i=0}^{k-1}x_i\varepsilon_i(f)\right\|_{\Lambda_k^{-1}}\\
+ &\quad+\lambda\left|\phi(s,a)^\top\Lambda_k^{-1}w_f^\star\right|.
+\end{aligned}
+\]
+又因 $\Lambda_k\succeq\lambda I$，
+\[
+ \lambda|\phi^\top\Lambda_k^{-1}w_f^\star|
+ \le\sqrt\lambda\,\|\phi\|_{\Lambda_k^{-1}}\|w_f^\star\|_2
+ \le\sqrt\lambda H\sqrt d\,\|\phi\|_{\Lambda_k^{-1}}.
+\]
+合并两个界即得到 $\beta_{K,\delta}$；最后把 $\varepsilon=K^{-1/2}$ 代入引理 A.15 的覆盖数公式，得到最后一个显示式。\(\square\)
+
+\begin{annotationbox}[从自归一化到 LinUCB 置信奖金]{前后联系}
+引理 A.9 控制一个固定目标的适应性线性回归误差；引理 A.16 用覆盖网把它提升为对整类价值函数同时成立；推论 A.17 再把参数误差投影到特征方向，得到
+$\beta\|\phi(s,a)\|_{\Lambda^{-1}}$。这正是 LinUCB 与 Lin-UCBVI 中椭圆置信奖金的来源，也解释了为何第 7 章需要对“由数据决定的价值目标”做一致化，而不能只分析固定 $f$。
+\end{annotationbox}
+
+\subsubsection{Bellman 秩损失的一致收敛原语}
+固定阶段 $h$。给定损失族
+$\{\widetilde\ell(s,a,s';g):g\in\mathcal H\}$、分布 $\nu$ 与独立数据
+$D=\{(s_i,a_i,s_i')\}_{i=1}^{m}\sim\nu^m$，记
+\[
+ \E_D\widetilde\ell(\cdot;g)=\frac1m\sum_{i=1}^{m}
+ \widetilde\ell(s_i,a_i,s_i';g),
+ \quad
+ \E_\nu\widetilde\ell(\cdot;g)=
+ \E_{(s,a,s')\sim\nu}\widetilde\ell(s,a,s';g).
+\]
+以下结果分别用于第 8 章的 Q-损失和重要性加权 V-损失。
+
+\SourceAnchor{src-appA-lemA18}
+\begin{bookobject}{Lemma}{A.18}{引理 A.18（有限类：Hoeffding 加并合界）}
+若 $|\mathcal H|<\infty$ 且对所有 $g$ 有
+$\|\widetilde\ell(\cdot;g)\|_\infty\le B$，则以至少
+$1-\delta$ 的概率，
+\[
+ \sup_{g\in\mathcal H}
+ |\E_D\widetilde\ell(\cdot;g)-\E_\nu\widetilde\ell(\cdot;g)|
+ \le B\sqrt{\frac{2\ln(2|\mathcal H|/\delta)}m}.
+\]
+\end{bookobject}
+
+\textbf{证明。}对固定 $g$ 的 $[-B,B]$ 有界变量应用 Hoeffding，再对
+$g\in\mathcal H$ 作并合界。\(\square\)
+
+固定特征 $\phi:\mathcal S\times\mathcal A\to\mathbb R^d$，
+$\|\phi(s,a)\|_2\le1$，定义
+\[
+ \mathcal G_h(\phi,W)=\{Q_{h,w}(s,a)=\langle w,\phi(s,a)\rangle:
+ \|w\|_2\le W,\ \|Q_{h,w}\|_\infty\le H\}.
+\]
+对阶段局部参数对 $(w_h,w_{h+1})$，令
+\[
+ \ell_h(s,a,s';g)=\langle w_h,\phi(s,a)\rangle-r_h(s,a)
+ -\max_{a'}\langle w_{h+1},\phi(s',a')\rangle,
+\]
+以及均匀探索下的重要性加权损失
+\[
+ \widetilde\ell_h^V(s,a,s';g)=
+ \frac{\mathbf1\{a=\pi_{h,g}(s)\}}{1/A}\ell_h(s,a,s';g),
+ \quad
+ \pi_{h,g}(s)\in\argmax_a\langle w_h,\phi(s,a)\rangle.
+\]
+
+\SourceAnchor{src-appA-lemA19}
+\begin{bookobject}{Lemma}{A.19}{引理 A.19（线性类的一致收敛）}
+假设 $r_h(s,a)\in[0,1]$，类中所有 $Q$ 的无穷范数至多为 $H$。对
+$m$ 个来自 $\nu$ 的独立样本，以至少 $1-\delta$ 的概率：
+\begin{enumerate}
+ \item Q-损失满足
+ \[
+ \sup_g|\E_D\ell_h(\cdot;g)-\E_\nu\ell_h(\cdot;g)|
+ \le3H\sqrt{\frac{2d\ln(1+4Wm)+\ln(1/\delta)}m}.
+ \]
+ \item V-损失满足
+ \[
+ \sup_g|\E_D\widetilde\ell_h^V(\cdot;g)-
+ \E_\nu\widetilde\ell_h^V(\cdot;g)|
+ \le3AH\sqrt{\frac{2d\ln(1+4AWm)+d\ln(emA)+\ln(1/\delta)}m}.
+ \]
+\end{enumerate}
+上确界遍历所有满足半径与有界条件的阶段局部参数对。
+\end{bookobject}
+
+\textbf{证明。}Q-损失绝对值至多 $3H$。对半径 $W$ 的 Euclidean 球取
+$\varepsilon$-网，参数对的网大小至多
+$(1+W/\varepsilon)^{2d}$；固定网点使用 Hoeffding 并合界。最大算子是无穷范数压缩，因此网近似使逐点损失误差至多 $2\varepsilon$。取
+$\varepsilon=1/(4m)$ 并整理常数得到第一式。
+
+V-损失绝对值至多 $3AH$，而指示函数依赖 $w_h$。固定样本后，每个“样本动作是否贪心”事件由至多
+$A-1$ 个半空间约束描述；全部 $m$ 个样本至多产生 $mA$ 个超平面，其在
+$\mathbb R^d$ 中诱导至多 $(emA)^d$ 种激活模式。对每个固定模式，指示函数在样本上固定，剩余损失关于参数是
+$O(A)$-Lipschitz。以有效网半径约 $1/(Am)$ 重复前述并合界，再对激活模式并合，即得第二式。\(\square\)
+
+\SourceAnchor{src-appA-lemA20}
+\begin{bookobject}{Lemma}{A.20}{引理 A.20（线性类并集：额外的 $\log|\Phi|$）}
+令 $\Phi$ 是有限个 $s$ 维候选特征映射的集合，
+$\mathcal H=\bigcup_{\phi\in\Phi}\mathcal H(\phi)$。在引理 A.19 条件下，把其中
+$d$ 换为 $s$、把 $\ln(1/\delta)$ 换为
+$\ln(|\Phi|/\delta)$ 后两条界仍成立。忽略通用常数，可取
+\[
+ \varepsilon_{\rm gen}(m,H,\delta)\lesssim
+ \begin{cases}
+ H\sqrt{\dfrac{s\ln(1+Wm)+\ln(|\Phi|/\delta)}m},&\text{Q-损失},\\[6pt]
+ AH\sqrt{\dfrac{s\ln(1+AWm)+s\ln(emA)+\ln(|\Phi|/\delta)}m},&\text{V-损失}.
+ \end{cases}
+\]
+\end{bookobject}
+
+\textbf{证明。}对每个固定 $\phi\in\Phi$ 以失败概率
+$\delta/|\Phi|$ 应用引理 A.19，再对 $\Phi$ 并合。\(\square\)
+
+若 $\Phi$ 枚举 $[D]$ 的所有 $s$ 元子集，则
+$|\Phi|=\binom Ds$ 且 $\ln|\Phi|\le s\ln(eD/s)$。代入引理 A.20 与第 8 章定理 8.6 后，对稀疏维数 $s$ 为多项式依赖、对环境维数 $D$ 仅为多对数依赖。
+
+\SourceAnchor{src-appB-chapter}
+\section{线性可实现的 \texorpdfstring{$Q^\star$}{Q*} 仍可能指数困难}
+本附录记录一个轨迹树困难实例：给定特征映射下
+$Q^\star$ 精确线性可实现，但当动作数关于 $d$ 指数增长时，识别近最优策略仍需要关于
+$\min\{d,H\}$ 指数多的生成模型查询。
+
+\SourceAnchor{src-appB-thmB01}
+\begin{bookobject}{Theorem}{B.1}{定理 B.1（生成模型下线性 $Q^\star$ 可实现性仍可指数困难）}
+固定整数 $d,H\ge1$。对任意可访问生成模型、并以特征映射
+$\phi:\mathcal S\times\mathcal A\times[H]\to\mathbb R^d$ 为输入的算法
+$\mathfrak A$，存在绝对常数 $c,C>0$、时域为 $H$ 的有限时域 MDP
+$M$、动作数 $|\mathcal A|=\exp(cd)$ 及特征映射 $\phi$，使第 3 章假设 3.9 成立，即每个阶段的
+$Q_h^\star$ 都关于 $\phi(\cdot,\cdot,h)$ 线性，并且：若算法以至少
+$0.1$ 的概率输出策略 $\pi$ 满足
+\[
+ V_0^\pi(s_0)\ge V_0^\star(s_0)-0.05,
+\]
+则必须进行至少
+\[
+ \exp(\Omega(\min\{d,H\}))
+\]
+次生成模型调用。该构造来自 Weisz 等（2021a）。
+\end{bookobject}
+
+\subsection{构造}
+固定 $H,d$，取常数 $\rho\in(0,1/6]$，记动作数为 $A$。取单位向量
+$\{v(a)\}_{a\in[A]}\subset\mathbb R^d$，满足
+\[
+ a\ne a'\quad\Longrightarrow\quad
+ |\langle v(a),v(a')\rangle|\le\rho.
+\]
+标准球面 packing/JL 论证保证当
+$A\le\exp(c_0\rho^2d)$ 时存在这样的集合；取充分小的 $c$，令
+$A=\lfloor\exp(cd)\rfloor$。
+
+\paragraph{状态空间。}
+每层 $h\in\{0,\ldots,H\}$ 的非终止状态为
+\[
+ \mathcal S_h^{\rm nt}=
+ \{a_{1:h}:a_1,\ldots,a_h\in[A]\text{ 两两不同}\},
+ \qquad \mathcal S_0^{\rm nt}=\{\varnothing\}.
+\]
+加入吸收终止态 $\mathsf f$，令
+$\mathcal S_h=\mathcal S_h^{\rm nt}\cup\{\mathsf f\}$，动作空间
+$\mathcal A=[A]$，初态 $s_0=\varnothing$。
+
+\paragraph{MDP 族与转移。}
+实例由特殊动作 $a^\star\in[A]$ 索引，记为 $M_{a^\star}$。若当前为
+$\mathsf f$，下一状态仍为 $\mathsf f$。若
+$s_h=a_{1:h}$ 非终止并选择 $a$，则
+\[
+ s_{h+1}=\begin{cases}
+ \mathsf f,&a\in\{a_1,\ldots,a_h\},\\
+ \mathsf f,&a=a^\star,\\
+ a_{1:h}a,&\text{其他情况}.
+ \end{cases}
+\]
+所以任何非终止轨迹中的动作均互异且从不等于 $a^\star$。
+
+\paragraph{偏置序列与特征。}
+令 $b_0=1$，递归定义
+\[
+ b_{h+1}=3\rho b_h,\qquad b_h=(3\rho)^h;
+\]
+由于 $\rho\le1/6$，有 $3\rho\le1/2$。令
+$\phi_h(\mathsf f,a)=0$，根节点上
+$\phi_0(\varnothing,a_1)=v(a_1)$。当 $h\ge1$、
+$s_h=a_{1:h}$ 非终止时，
+\[
+ \phi_h(a_{1:h},a)=\begin{cases}
+ 0,&a\in\{a_1,\ldots,a_h\},\\
+ \bigl(\langle\phi_{h-1}(a_{1:h-1},a_h),v(a)\rangle+b_h\bigr)v(a),
+ &a\notin\{a_1,\ldots,a_h\}.
+ \end{cases}
+\]
+全局特征为 $\phi(s,a,h)=\phi_h(s,a)$。
+
+\paragraph{候选参数、价值和奖励。}
+固定 $a^\star$，令 $\theta^\star=v(a^\star)$，并定义
+\[
+ \widetilde Q_h(s,a)=\langle\phi_h(s,a),\theta^\star\rangle,
+ \qquad
+ \widetilde V_h(s)=\max_a\widetilde Q_h(s,a),\qquad
+ \widetilde V_H\equiv0.
+\]
+对 $h=0,\ldots,H-2$，定义均值奖励
+\[
+ r_h(s,a)=\begin{cases}
+ \widetilde Q_h(s,a),&s_{h+1}=\mathsf f,\\
+ -b_{h+1},&s_{h+1}\in\mathcal S_{h+1}^{\rm nt},
+ \end{cases}
+\]
+最后一层取 $r_{H-1}(s,a)=\widetilde Q_{H-1}(s,a)$。生成模型查询
+$(s,a,h)$ 时按上述确定性转移返回下一状态，并观察
+\[
+ R_h=r_h(s,a)+\xi_h,\qquad \xi_h\sim\mathcal N(0,1)
+\]
+的独立噪声奖励。
+
+\subsection{关键不等式：\texorpdfstring{$a^\star$}{a*} 在各处均贪心}
+\SourceAnchor{src-appB-lemB02}
+\begin{bookobject}{Lemma}{B.2}{引理 B.2（新方向相关界）}
+对任意 $t\in\{0,\ldots,H-1\}$、非终止状态
+$a_{1:t}$、新动作
+$a_{t+1}\notin\{a_1,\ldots,a_t\}$ 和另一新动作
+$a'\notin\{a_1,\ldots,a_t,a_{t+1}\}$，
+\[
+ \left|\langle\phi_t(a_{1:t},a_{t+1}),v(a')\rangle\right|
+ \le\frac12b_{t+1}.
+\]
+\end{bookobject}
+
+\textbf{证明。}对 $t$ 归纳。$t=0$ 时左端至多
+$\rho=b_1/3\le b_1/2$。假设 $t-1$ 时成立，由特征递推，
+\begin{align*}
+ &|\langle\phi_t(a_{1:t},a_{t+1}),v(a')\rangle|\\
+ &=|\langle v(a_{t+1}),v(a')\rangle|
+ \left|\langle\phi_{t-1}(a_{1:t-1},a_t),v(a_{t+1})\rangle+b_t\right|\\
+ &\le\rho\left(\frac12b_t+b_t\right)
+ =\frac32\rho b_t=\frac12b_{t+1}.
+\end{align*}
+\(\square\)
+
+\SourceAnchor{src-appB-lemB03}
+\begin{bookobject}{Lemma}{B.3}{引理 B.3（$a^\star$ 在所有状态均为贪心动作）}
+对每个 $h\in\{0,\ldots,H-1\}$ 和非终止状态
+$s_h\in\mathcal S_h^{\rm nt}$，
+\[
+ \widetilde Q_h(s_h,a^\star)\ge\frac12b_h,
+ \qquad
+ \max_{a\ne a^\star}\widetilde Q_h(s_h,a)\le\frac14b_h.
+\]
+因此 $a^\star\in\argmax_a\widetilde Q_h(s_h,a)$。
+\end{bookobject}
+
+\textbf{证明。}写 $s_h=a_{1:h}$。$h=0$ 时
+$\widetilde Q_0(\varnothing,a^\star)=1=b_0$。若 $h\ge1$，非终止路径不含 $a^\star$，所以
+\[
+ \widetilde Q_h(s_h,a^\star)=
+ \langle\phi_{h-1}(a_{1:h-1},a_h),v(a^\star)\rangle+b_h
+ \ge\frac12b_h
+\]
+由引理 B.2 得到。对 $a\ne a^\star$，若 $a$ 已在路径上，则特征为零；否则
+\[
+ \widetilde Q_h(s_h,a)=
+ [\langle\phi_{h-1}(a_{1:h-1},a_h),v(a)\rangle+b_h]
+ \langle v(a),v(a^\star)\rangle
+ \le\frac32\rho b_h\le\frac14b_h.
+\]
+\(\square\)
+
+\subsection{可实现性与 Bellman 最优性}
+\SourceAnchor{src-appB-lemB04}
+\begin{bookobject}{Lemma}{B.4}{引理 B.4（$\widetilde Q$ 的 Bellman 最优性）}
+在 $M_{a^\star}$ 中，对所有 $h\le H-1$、$(s,a)$，
+\[
+ \widetilde Q_h(s,a)=r_h(s,a)+
+ \E[\widetilde V_{h+1}(s_{h+1})\mid s_h=s,a_h=a].
+\]
+因此 $\widetilde Q=Q^\star$，其贪心策略最优。
+\end{bookobject}
+
+\textbf{证明。}若 $h=H-1$，由定义
+$\widetilde V_H=0$、$r_{H-1}=\widetilde Q_{H-1}$。固定
+$h\le H-2$。若转移到 $\mathsf f$，则
+$\widetilde V_{h+1}(\mathsf f)=0$ 且
+$r_h=\widetilde Q_h$。否则下一状态非终止，由引理 B.3，
+$a^\star$ 是下一状态的贪心动作；特征递推和
+$\theta^\star=v(a^\star)$ 给出
+\[
+ \widetilde V_{h+1}(s_{h+1})
+ =\widetilde Q_{h+1}(s_{h+1},a^\star)
+ =\widetilde Q_h(s,a)+b_{h+1}.
+\]
+这一分支 $r_h=-b_{h+1}$，两项相加恰为
+$\widetilde Q_h(s,a)$。逐情形验证完 Bellman 方程，故
+$\widetilde Q=Q^\star$。\(\square\)
+
+\subsection{定理 B.1 的证明略述}
+从 $[A]$ 均匀抽取 $a^\star$ 并取实例 $M_{a^\star}$。特征映射在全部实例间共享，实例索引只通过
+$\theta^\star=v(a^\star)$ 和由它决定的均值奖励出现。
+
+\paragraph{步骤 1：近最优性迫使算法识别根部的 $a^\star$。}
+由引理 B.3，
+\[
+ Q_0^\star(s_0,a^\star)=1,
+ \qquad \max_{a\ne a^\star}Q_0^\star(s_0,a)\le\rho\le1/6.
+\]
+根部不选 $a^\star$ 会损失至少 $5/6$，故以常数概率输出
+$0.05$-最优策略要求以常数概率识别 $a^\star$。
+
+\paragraph{步骤 2：若末层之前从未查询 $a^\star$，记录只通过末层奖励依赖它。}
+令 $Z$ 为 $T$ 次查询的完整记录，事件
+\[
+ \mathcal E=\{\text{算法在某个 }h\le H-2\text{ 查询了动作 }a^\star\}.
+\]
+在 $\mathcal E^c$ 上，若动作重复，则特征和均值奖励均为零并转移到终止态；若动作新且不等于
+$a^\star$，则转到非终止态且均值奖励恒为 $-b_{h+1}$。所以前
+$H-1$ 层的这些观察与 $a^\star$ 无关，唯一泄漏来自末层均值
+$\langle\phi_{H-1}(s,a),v(a^\star)\rangle$。
+
+\paragraph{步骤 3：提前命中 $a^\star$ 需要 $\Omega(A)$ 次查询。}
+令 $N_{a^\star}$ 为 $h\le H-2$ 查询动作 $a^\star$ 的次数，则
+$\mathbf1_{\mathcal E}\le N_{a^\star}$。对均匀 $a^\star$ 平均，并用
+$\sum_{a=1}^{A}N_a\le T$，
+\[
+ \Prb(\mathcal E)\le\E N_{a^\star}
+ =\frac1A\sum_{a=1}^{A}\E N_a\le\frac TA.
+\]
+所以 $T\ll A$ 时算法大概率不会提前查询特殊动作。
+
+\paragraph{步骤 4：末层泄漏的查询下界。}
+在 $\mathcal E^c$ 上从末层泄漏识别 $a^\star$ 需要
+$\Omega(\log A/b_{H-1}^2)$ 次查询。
+每次末层查询观察 $\mathcal N(\mu_{a^\star},1)$，其中
+$\mu_{a^\star}=\langle\phi_{H-1}(s,a),v(a^\star)\rangle$。由递推和引理 B.2，非零特征满足
+$\|\phi_{H-1}(s,a)\|_2\le(3/2)b_{H-1}$，故不同实例间
+\[
+ |\mu_{a^\star}-\mu_{a^{\star'}}|\le3b_{H-1}.
+\]
+单次查询的 Gaussian KL 至多
+\[
+ \KL(\mathcal N(\mu_{a^\star},1)\|\mathcal N(\mu_{a^{\star'}},1))
+ =\frac{(\mu_{a^\star}-\mu_{a^{\star'}})^2}{2}
+ =O(b_{H-1}^2).
+\]
+KL 链式法则在适应性查询下给出总信息
+$O(Tb_{H-1}^2)$。标准 Fano 界说明，以常数概率从 $A$ 个候选中识别索引必须有
+\[
+ T\gtrsim\frac{\log A}{b_{H-1}^2}.
+\]
+由于 $b_{H-1}=(3\rho)^{H-1}\le2^{-(H-1)}$，该项关于 $H$ 指数增长（忽略多项式因子）。
+
+\paragraph{步骤 5：合并。}
+步骤 3--4 给出
+\[
+ T\ge\Omega\left(\min\left\{A,
+ \frac{\log A}{b_{H-1}^2}\right\}\right).
+\]
+取 $A=\exp(\Theta(d))$、$b_{H-1}=(3\rho)^{H-1}$，得到
+$T\ge\exp(\Omega(\min\{d,H\}))$（忽略多项式因子）。特别地，
+$H=\Theta(d)$ 时恢复 $\exp(\Omega(d))$；结合步骤 1 即证明定理 B.1 的所需样本下界。\(\square\)
+
+\begin{annotationbox}[线性可实现为何仍不足以保证可学习]{前后联系}
+这里 $Q^\star$ 确实等于已知特征与未知参数的内积，困难并非函数类表达不出真值，而是数据在到达末层前几乎不泄漏特殊方向。第 3 章的负面结果因此不能用“换一个更好的回归器”解决；Bellman 完备性或可探索性之类条件控制的是信息如何通过备份与访问分布传播，这比单独的 $Q^\star$ 线性可实现性更强。
+\end{annotationbox}
+
+\SourceAnchor{src-bibliography-chapter}
+\section*{全书参考文献}
+\addcontentsline{toc}{section}{全书参考文献}
+以下条目按原书顺序保留作者、标题、出版信息、年份、URL 和内部引用语义。
+\IfFileExists{appendices/bibliography-content.tex}
+  {\input{appendices/bibliography-content.tex}}
+  {\input{bibliography-content.tex}}
+
+\end{document}

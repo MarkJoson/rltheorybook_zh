@@ -1,0 +1,78 @@
+% Compile from the project root with:
+%   xelatex rl_theorybook_complete.tex
+% Run XeLaTeX twice to settle the table of contents and internal links.
+\documentclass[9pt,a4paper]{extarticle}
+\usepackage[UTF8]{ctex}
+\setmainfont{DejaVu Serif}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage{graphicx,booktabs,longtable,array}
+\usepackage{xcolor,hyperref,tcolorbox,enumitem,float,tikz}
+\usepackage{docmute}
+\usetikzlibrary{arrows.meta,positioning}
+\tcbuselibrary{breakable,skins}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  urlcolor=blue!55!black,
+  pdftitle={强化学习理论中文教材化讲义},
+  pdfauthor={}
+}
+\setlist{nosep,leftmargin=2em}
+\linespread{1}\selectfont
+\setlength{\parskip}{0.35em plus 0.1em minus 0.1em}
+\setlength{\parindent}{2em}
+\setcounter{tocdepth}{2}
+\hbadness=10000
+\makeatletter
+\renewcommand{\@pnumwidth}{2.5em}
+\makeatother
+
+\newtcolorbox{explanationbox}[1][]{breakable,colback=yellow!5,colframe=orange!65!black,title={【讲义讲解】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{annotationbox}[2][]{breakable,colback=blue!3,colframe=blue!55!black,title={【#2】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{referencebox}[1][]{breakable,colback=green!3,colframe=green!45!black,title={【参考说明】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+
+\newcommand{\SourceAnchor}[1]{\hypertarget{#1}{}}
+\input{formal_blocks.tex}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Prb}{\mathbb P}
+\newcommand{\KL}{\operatorname{KL}}
+\newcommand{\Unif}{\operatorname{Unif}}
+\newcommand{\softmax}{\operatorname{softmax}}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\newcommand{\argmin}{\operatorname*{arg\,min}}
+\newcommand{\Entropy}{\operatorname{Entropy}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\poly}{\operatorname{poly}}
+\newcommand{\BibLink}[2]{\hyperlink{cite.#1}{#2}}
+
+% 子文档检测到此开关后，不再生成各自的标题页与局部目录。
+\newcommand{\RLBookMaster}{}
+
+\begin{document}
+\title{强化学习理论中文教材化讲义\\第 1--14 章及附录汇总版}
+\author{}
+\date{}
+\maketitle
+\input{copyright_notice.tex}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+\input{chapter1/chapter1.tex}
+\clearpage
+\input{chapters2-4/chapters2-4.tex}
+\clearpage
+\input{chapters5-8/chapters5-8.tex}
+\clearpage
+\input{chapters9-12/chapters9-12.tex}
+\clearpage
+\input{chapters13-14/chapters13-14.tex}
+\clearpage
+\input{appendices/appendices.tex}
+
+\end{document}

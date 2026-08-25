@@ -1,0 +1,45 @@
+# LaTeX intermediate files
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.dvi
+*.fdb_latexmk
+*.fls
+*.idx
+*.ilg
+*.ind
+*.lof
+*.log
+*.lot
+*.nav
+*.out
+*.run.xml
+*.snm
+*.synctex.gz
+*.toc
+*.vrb
+*.xdv
+*.synctex(busy)
+
+# Temporary LaTeX directories and recovery files
+_minted-*/
+*.bak
+*.tmp
+*~
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Editor and operating-system metadata
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+.agents/
+.codex/
+audit/
+*/assets

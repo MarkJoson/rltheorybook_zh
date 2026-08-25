@@ -1,0 +1,1614 @@
+% Compile with: xelatex <this-file>
+\documentclass[9pt,a4paper]{extarticle}
+\usepackage[UTF8]{ctex}
+\setmainfont{DejaVu Serif}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage{graphicx,booktabs,longtable,array}
+\usepackage{xcolor,hyperref,tcolorbox,enumitem,float}
+\tcbuselibrary{breakable,skins}
+\hypersetup{colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black}
+\setlist{nosep,leftmargin=2em}
+\linespread{1}\selectfont
+\setlength{\parskip}{0.35em plus 0.1em minus 0.1em}
+\newtcolorbox{explanationbox}[1][]{breakable,colback=yellow!5,colframe=orange!65!black,title={【讲义讲解】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{annotationbox}[2][]{breakable,colback=blue!3,colframe=blue!55!black,title={【#2】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{referencebox}[1][]{breakable,colback=green!3,colframe=green!45!black,title={【参考说明】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newcommand{\SourceAnchor}[1]{\hypertarget{#1}{}}
+\input{formal_blocks.tex}
+\begin{document}
+\ifdefined\RLBookMaster\else
+\title{第 1 章：马尔可夫决策过程}
+\author{}
+\date{}
+\maketitle
+\input{copyright_notice.tex}
+\tableofcontents
+\fi
+
+\setcounter{section}{0}
+\SourceAnchor{src-c01-chapter}
+\section{马尔可夫决策过程}
+
+\subsection{折扣（无限时域）马尔可夫决策过程}
+
+在强化学习中，智能体与环境之间的交互通常用一个无限时域、带折扣的马尔可夫决策过程（Markov decision process, MDP）描述：
+
+
+
+\[
+M=(S,A,P,r,\gamma,\mu),
+\]
+
+
+
+其各部分规定如下：
+
+
+\begin{itemize}
+\item 状态空间\(S\)：可以是有限的，也可以是无限的。为方便数学处理，我们假设 \(S\) 是有限集或可数无限集。\item 动作空间\(A\)：同样可以是离散的或无限的。为方便数学处理，我们假设 \(A\) 是有限集。\item 转移函数\(P:S\times\mathcal A\to\Delta(S)\)，其中 \(\Delta(S)\) 是 \(S\) 上的概率分布空间（即概率单纯形）。\(P(s'\mid s,a)\) 表示在状态 \(s\) 采取动作 \(a\) 后转移到状态 \(s'\) 的概率。我们用 \(P_{s,a}\) 表示向量 \(P(\cdot\mid s,a)\)。\item 奖励函数\(r:S\times\mathcal A\to[0,1]\)。\(r(s,a)\) 是在状态 \(s\) 采取动作 \(a\) 所得到的即时奖励。更一般地，\(r(s,a)\) 可以是一个随机变量，其分布依赖于 \(s,a\)。虽然本书主要讨论确定性奖励的情形，但扩展到随机奖励通常是直接的。\item 折扣因子\(\gamma\in[0,1)\)，它为问题定义了一个有效时域。\item 初始状态分布\(\mu\in\Delta(S)\)，规定初始状态 \(s_0\) 如何生成。\end{itemize}
+
+在许多情形中，我们假设初始状态固定为 \(s_0\)，即 \(\mu\) 是一个只支撑在 \(s_0\) 上的分布。
+
+\begin{explanationbox}[折扣的双重作用]
+\(\gamma\) 不只表示对远期奖励的偏好；它还把无限和控制在有限尺度内。因为 \(r\in[0,1]\)，有
+\[
+0\le V^\pi(s)\le\sum_{t=0}^{\infty}\gamma^t=\frac{1}{1-\gamma}.
+\]
+因此 \((1-\gamma)^{-1}\) 可理解为有效时域。这里的界同时解释了后续误差界中反复出现的 \((1-\gamma)^{-1}\)：一步误差会在约一个有效时域内累积。边界条件 \(\gamma<1\) 既保证价值有限，也保证 Bellman 算子具有压缩性。
+\end{explanationbox}
+
+\begin{annotationbox}[转移核与初始分布不能互换]{易错点}
+\(P(\cdot\mid s,a)\) 是给定当前状态—动作后的下一状态分布，\(\mu\) 只规定轨迹起点。固定初始状态等价于令 \(\mu\) 为点质量分布，但不会使转移变成确定性的。
+\end{annotationbox}
+
+
+
+
+\subsubsection{目标、策略与价值}
+
+\paragraph{策略}
+
+在给定的 MDP \(M=(S,A,P,r,\gamma,\mu)\) 中，智能体按如下协议与环境交互：智能体从 \(s_0\sim\mu\) 开始；在每个时间步 \(t=0,1,2,\ldots\)，先观察当前状态 \(s_t\)，然后选择动作 \(a_t\in\mathcal A\)，获得即时奖励 \(r_t=r(s_t,a_t)\)，最后观察下一状态 \(s_{t+1}\sim P(\cdot\mid s_t,a_t)\)。
+
+
+在决策时刻 \(t\) 可用的历史（或轨迹前缀）以当前被观察到的状态结尾。定义
+
+
+
+\[
+\tau_t:=(s_0,a_0,r_0,s_1,\ldots,a_{t-1},r_{t-1},s_t).
+\]
+
+
+
+我们将 \(\tau_t\) 交替称为历史或轨迹（前缀）。注意，\(\tau_t\) 恰好包含智能体在选择 \(a_t\) 时能够获得的全部信息。
+
+
+在最一般的设定中，策略规定一种根据观测历史自适应选择动作的决策策略。精确地说，策略是一个（可能随机的）映射
+
+
+
+\[
+\pi:H\to\Delta(A),
+\]
+
+
+
+其中 \(H\) 是所有形如上述形式的有限轨迹（即所有以某个状态结尾、长度任意的历史）的集合。在时刻 \(t\)，动作按 \(a_t\sim\pi(\cdot\mid\tau_t)\) 采样。
+
+
+平稳策略 \(\pi:S\to\Delta(A)\) 规定一种只根据当前状态选择动作的决策策略，即 \(a_t\sim\pi(\cdot\mid s_t)\)。确定性平稳策略的形式为 \(\pi:S\to\mathcal A\)。
+
+
+
+\paragraph{价值}
+
+现在定义一般策略的价值。对于固定策略以及起始状态 \(s_0=s\)，定义价值函数 \(V_M^\pi:S\to\mathbb R\)：
+
+
+
+\[
+V_M^\pi(s)=\mathbb E\left[\sum_{t=0}^{\infty}\gamma^t r(s_t,a_t)\ \middle|\ \pi,s_0=s\right].
+\]
+
+
+
+期望针对轨迹的随机性（状态转移以及 \(\pi\) 中的任何随机性）取值。由于 \(r(s,a)\in[0,1]\)，有
+
+
+
+\[
+0\le V_M^\pi(s)\le\frac1{1-\gamma}.
+\]
+
+
+
+类似地，状态—动作价值（或 Q 函数）\(Q_M^\pi:S\times A\to\mathbb R\) 定义为
+
+
+
+\[
+Q_M^\pi(s,a)=\mathbb E\left[\sum_{t=0}^{\infty}\gamma^t r(s_t,a_t)\ \middle|\ \pi,s_0=s,a_0=a\right],
+\]
+
+
+
+并且 \(Q_M^\pi(s,a)\) 同样被 \(1/(1-\gamma)\) 所界定。
+
+\begin{annotationbox}[\(V^\pi\) 与 \(Q^\pi\) 的条件语义]{公式解读}
+\(V^\pi(s)\) 表示从状态 \(s\) 开始并立即按 \(\pi\) 行动；\(Q^\pi(s,a)\) 则把第一步动作固定为 \(a\)，从下一步起才恢复 \(\pi\)。因此
+\[
+V^\pi(s)=\sum_{a\in A}\pi(a\mid s)Q^\pi(s,a).
+\]
+这个关系是策略改进的接口：比较同一状态下各个 \(Q^\pi(s,a)\)，就能判断替换当前动作分布是否有利。易混淆之处是，\(Q^\pi\) 的上标仍描述第一步之后的续接策略，并不表示第一步也从 \(\pi\) 采样。
+\end{annotationbox}
+
+
+
+\paragraph{目标}
+
+给定状态 \(s\)，智能体的目标是寻找使价值最大化的策略：
+
+
+
+\[
+\sup_\pi V_M^\pi(s). \tag{1.1}
+\]
+
+
+
+其中上确界取遍所有（可能非平稳且随机的）策略。我们将看到，存在一个对所有起始状态 \(s\) 同时最优的确定性平稳策略。当上下文明确时，我们省略 \(M\) 的下标，写作 \(V^\pi\)。
+
+
+\begin{bookobject}{Example}{1.1}{示例 1.1（导航）}
+导航也许是强化学习最简单的例子。状态是智能体当前所在的位置。四个动作可以是向东、西、北或南移动一步。在最简单的设定中，转移是确定性的；采取向北动作会使智能体从当前位置向北移动一步。智能体可能有一个目标状态 \(g\)，在到达目标前奖励为 \(0\)，到达 \(g\) 时奖励为 \(1\)。由于 \(\gamma<1\)，智能体有动机更早到达目标。因此，最优行为等价于寻找从初始状态到目标状态的最短路径。如果策略在 \(d\) 步后到达目标（之后保持在那里），则其从初始状态出发的价值为 \(\gamma^d\)。
+\end{bookobject}
+
+\begin{bookobject}{Example}{1.2}{示例 1.2（对话智能体）}
+这是强化学习的另一个自然问题。状态可以是截至当前的对话记录，以及额外的上下文（例如任务上下文、用户画像信息或其他相关世界状态）。动作依赖具体领域；最基本的形式是下一个话语。
+
+
+有时，对话智能体被设计用于完成任务，例如旅行助手、技术支持智能体或虚拟接待员。在这些情形中，智能体提出方案前可能必须填充一个预先定义的槽位集合（例如旅行日期、出发地、目的地和出行方式）。动作可以是用于填充这些槽位的自然语言询问。
+
+
+在任务完成设定中，奖励自然可以定义为任务是否完成的二值指示量（例如是否成功预订了旅行）。根据领域不同，还可以细化奖励，以反映质量或成本。在更开放式的对话设定中，奖励可能反映用户满意度。
+\end{bookobject}
+
+\begin{bookobject}{Example}{1.3}{示例 1.3（策略游戏）}
+这是一个很受欢迎的应用类别，强化学习已经在双陆棋、围棋、国际象棋以及各种扑克中达到人类水平的表现。通常，状态是当前棋局位置，动作是合法着法，奖励是最终胜负结果（或者在有定义时为更详细的得分）。从技术上讲，这些是多智能体设定，但许多成功的方法并不显式建模多个智能体。
+\end{bookobject}
+
+\subsubsection{平稳策略的 Bellman 一致性方程}
+
+平稳策略满足如下的一致性条件。
+
+
+\begin{bookobject}{Lemma}{1.4}{引理 1.4}
+假设 \(\pi\) 是一个（可能随机的）平稳策略。那么，对于所有 \(s\in\mathcal S\) 和 \(a\in\mathcal A\)，\(V^\pi\) 与 \(Q^\pi\) 满足 Bellman 一致性方程：
+
+
+
+\[
+V^\pi(s)=\mathbb E_{a\sim\pi(\cdot\mid s)}[Q^\pi(s,a)],
+\]
+
+\[
+Q^\pi(s,a)=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[V^\pi(s')].
+\]
+
+
+
+特别地，如果 \(\pi\) 是确定性的，则
+
+
+
+\[
+V^\pi(s)=Q^\pi(s,\pi(s)).
+\]
+
+
+
+\end{bookobject}
+证明留给读者作为练习。
+
+\subsection*{【推导补充】引理 1.4 的完整证明}
+固定 \(s_0=s\)。对第一步动作应用全期望公式，
+\[
+V^\pi(s)=\sum_{a\in A}\pi(a\mid s)
+\mathbb E\!\left[\sum_{t=0}^{\infty}\gamma^t r(s_t,a_t)\middle|s_0=s,a_0=a\right]
+=\mathbb E_{a\sim\pi(\cdot\mid s)}[Q^\pi(s,a)].
+\]
+再固定 \((s_0,a_0)=(s,a)\)，把首项从回报中分离，并令余下轨迹的时间指标平移一位：
+\[
+\begin{aligned}
+Q^\pi(s,a)
+&=r(s,a)+\gamma\mathbb E\!\left[\sum_{t=0}^{\infty}\gamma^t r(s_{t+1},a_{t+1})\middle|s_0=s,a_0=a\right]\\
+&=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[V^\pi(s')].
+\end{aligned}
+\]
+最后一步使用平稳性与 Markov 性：给定 \(s_1=s'\) 后，未来回报只由 \(s'\) 和同一策略 \(\pi\) 决定。确定性策略时动作分布退化为点质量，第一式即化为 \(V^\pi(s)=Q^\pi(s,\pi(s))\)。
+
+
+将 \(V^\pi\) 看作长度为 \(|S|\) 的向量，将 \(Q^\pi\) 和 \(r\) 看作长度为 \(|S|\cdot|A|\) 的向量是有帮助的。我们滥用记号，让 \(P\) 也表示一个大小为 \((|S|\cdot|A|)\times|S|\) 的矩阵，其中元素 \(P_{(s,a),s'}\) 等于 \(P(s'\mid s,a)\)。
+
+
+我们还定义 \(P^\pi\) 为由平稳策略 \(\pi\) 在状态—动作对上诱导的转移矩阵，具体为
+
+
+
+\[
+P^\pi_{(s,a),(s',a')}:=P(s'\mid s,a)\pi(a'\mid s').
+\]
+
+
+
+特别地，对于确定性策略，
+
+
+
+\[
+P^\pi_{(s,a),(s',a')}=
+\begin{cases}
+P(s'\mid s,a),&a'=\pi(s'),\\
+0,&a'\ne\pi(s').
+\end{cases}
+\]
+
+
+
+使用这些记号，可以直接验证
+
+
+
+\[
+Q^\pi=r+\gamma PV^\pi,\qquad Q^\pi=r+\gamma P^\pi Q^\pi.
+\]
+
+
+
+\begin{bookobject}{Corollary}{1.5}{推论 1.5}
+假设 \(\pi\) 是平稳策略。那么
+
+
+
+\[
+Q^\pi=(I-\gamma P^\pi)^{-1}r. \tag{1.2}
+\]
+
+
+
+其中 \(I\) 是单位矩阵。
+\end{bookobject}
+
+证明。 为说明 \(I-\gamma P^\pi\) 可逆，观察对于任意非零向量 \(x\in\mathbb R^{|S||A|}\)，
+
+
+
+\[
+\begin{aligned}
+\|(I-\gamma P^\pi)x\|_\infty
+&=\|x-\gamma P^\pi x\|_\infty\\
+&\ge \|x\|_\infty-\gamma\|P^\pi x\|_\infty
+&&\text{（范数的三角不等式）}\\
+&\ge \|x\|_\infty-\gamma\|x\|_\infty
+&&\text{（$P^\pi$ 是行随机矩阵）}\\
+&=(1-\gamma)\|x\|_\infty>0
+&&\text{（$\gamma<1,x\ne0$）}.
+\end{aligned}
+\]
+
+
+
+这说明 \(I-\gamma P^\pi\) 满秩。
+
+\begin{annotationbox}[resolvent 是折扣后的未来传播算子]{公式解读}
+因为 \(\|\gamma P^\pi\|_\infty\le\gamma<1\)，Neumann 级数收敛，且
+\[
+(I-\gamma P^\pi)^{-1}=\sum_{t=0}^{\infty}\gamma^t(P^\pi)^t.
+\]
+第 \(t\) 项传播一个量经过 \(t\) 次策略诱导转移；乘以奖励向量后，正好把各时刻奖励累加为 \(Q^\pi\)。算法上，这说明“解线性方程”和“无限次 Bellman 评价迭代”具有同一不动点。边界 \(\gamma<1\) 不可省略：当 \(\gamma=1\) 时，逆矩阵可能不存在。
+\end{annotationbox}
+
+
+下面的引理也会有用。
+
+
+\begin{bookobject}{Lemma}{1.6}{引理 1.6}
+有
+
+
+
+\[
+\left[(1-\gamma)(I-\gamma P^\pi)^{-1}\right]_{(s,a),(s',a')}
+=(1-\gamma)\sum_{t=0}^{\infty}\gamma^t\Pr_\pi(s_t=s',a_t=a'\mid s_0=s,a_0=a).
+\]
+
+
+
+因此，可以把这个矩阵的第 \((s,a)\) 行看作：从 \(s_0=s,a_0=a\) 开始并遵循 \(\pi\) 时，在状态—动作对上的一个诱导分布。
+
+
+\end{bookobject}
+证明留给读者作为练习。
+
+\subsection*{【推导补充】引理 1.6 的完整证明}
+由 Neumann 级数，
+\[
+(1-\gamma)(I-\gamma P^\pi)^{-1}
+=(1-\gamma)\sum_{t=0}^{\infty}\gamma^t(P^\pi)^t.
+\]
+矩阵 \((P^\pi)^t\) 的第 \(((s,a),(s',a'))\) 个元素，等于从 \((s_0,a_0)=(s,a)\) 出发、随后遵循 \(\pi\)，在时刻 \(t\) 到达 \((s',a')\) 的概率。逐元素读取上述等式即得到引理中的公式。每一行的元素非负，且行和为
+\[
+(1-\gamma)\sum_{t=0}^{\infty}\gamma^t=1,
+\]
+故它确实定义概率分布。等价地，可先独立抽取随机时间 \(T\sim\operatorname{Geom}(1-\gamma)\)，其中 \(\Pr(T=t)=(1-\gamma)\gamma^t\)，再观察 \((s_T,a_T)\)。
+
+
+
+
+
+
+
+
+
+
+\subsubsection{Bellman 最优性方程}
+
+折扣 MDP 有一个重要且方便的性质：存在一个确定性平稳策略，对所有 \(s\) 同时最大化 \(V^\pi(s)\)。下面的定理形式化了这一点。
+
+
+\begin{bookobject}{Theorem}{1.7}{定理 1.7}
+令 \(\Pi\) 为所有（可能非平稳且随机的）策略的集合。定义
+
+
+
+\[
+V^\star(s):=\sup_{\pi\in\Pi}V^\pi(s),\qquad
+Q^\star(s,a):=\sup_{\pi\in\Pi}Q^\pi(s,a).
+\]
+
+
+
+由于 \(V^\pi(s)\) 和 \(Q^\pi(s,a)\) 都被 \(0\) 与 \(1/(1-\gamma)\) 所界定，这些量是有限的。存在一个确定性平稳策略 \(\pi\)，使得对所有 \(s\in\mathcal S\) 和 \(a\in\mathcal A\)，
+
+
+
+\[
+V^\pi(s)=V^\star(s),\qquad Q^\pi(s,a)=Q^\star(s,a).
+\]
+
+
+
+我们称这样的 \(\pi\) 为最优策略。
+\end{bookobject}
+
+证明。 对任意 \(\pi\in\Pi\) 和时间 \(t\)，\(\pi\) 给出一个以观测历史为条件的动作分布。为本证明方便，正式地令 \(S_t,A_t,R_t\) 表示随机变量，以区别于用小写字母表示的实现值。
+
+
+首先证明：在给定一步历史 \((S_0,A_0,R_0,S_1)=(s,a,r,s')\) 后，从时刻 \(1\) 开始的最大未来折扣回报不依赖于 \(s,a,r\)。更精确地，我们声称
+
+
+
+\[
+\sup_{\pi\in\Pi}\mathbb E\left[\sum_{t=1}^{\infty}\gamma^t r(S_t,A_t)\ \middle|\ \pi,(S_0,A_0,R_0,S_1)=(s,a,r,s')\right]
+=\gamma V^\star(s'). \tag{1.3}
+\]
+
+
+
+固定任意策略 \(\pi\)。定义“偏移”策略 \(\pi^{(s,a,r)}\) 如下：对所有 \(t\ge0\) 以及所有历史 \((s_0,a_0,r_0,\ldots,s_t)\)，令
+
+
+
+\[
+\begin{aligned}
+\pi^{(s,a,r)}(&A_t=b\mid S_0=s_0,A_0=a_0,R_0=r_0,\ldots,S_t=s_t)\\
+&:=\pi(A_{t+1}=b\mid S_0=s,A_0=a,R_0=r,S_1=s_0,A_1=a_0,R_1=r_0,\ldots,S_{t+1}=s_t).
+\end{aligned}
+\]
+
+
+
+通过对时间索引作变量替换，并利用 \(\pi^{(s,a,r)}\) 的定义，有
+
+
+
+\[
+\mathbb E\left[\sum_{t=1}^{\infty}\gamma^t r(S_t,A_t)\mid\pi,(S_0,A_0,R_0,S_1)=(s,a,r,s')\right]
+=\gamma\mathbb E\left[\sum_{t=0}^{\infty}\gamma^t r(S_t,A_t)\mid\pi^{(s,a,r)},S_0=s'\right]
+=\gamma V^{\pi^{(s,a,r)}}(s').
+\]
+
+
+
+此外，对每个固定的 \((s,a,r)\)，集合 \(\{\pi^{(s,a,r)}:\pi\in\Pi\}\) 等于 \(\Pi\) 本身（将策略平移一步是所有依赖历史的随机策略类上的双射）。因此
+
+
+
+\[
+\begin{aligned}
+&\sup_{\pi\in\Pi}\mathbb E\left[\sum_{t=1}^{\infty}\gamma^t r(S_t,A_t)\mid\pi,(S_0,A_0,R_0,S_1)=(s,a,r,s')\right]\\
+&=\gamma\sup_{\pi\in\Pi}V^{\pi^{(s,a,r)}}(s')
+=\gamma\sup_{\pi\in\Pi}V^\pi(s')
+=\gamma V^\star(s'),
+\end{aligned}
+\]
+
+
+
+从而证明了 (1.3)。
+
+
+现在定义一个确定性平稳策略 \(\tilde\pi\)：对每个状态 \(s\)，选择一步前瞻目标的任意最大化者：
+
+
+
+\[
+\tilde\pi(s)\in\arg\max_{a\in\mathcal A}\mathbb E\left[r(s,a)+\gamma V^\star(S_1)\mid S_0=s,A_0=a\right].
+\]
+
+
+
+我们声称对所有 \(s\) 都有 \(V^{\tilde\pi}(s)=V^\star(s)\)。
+
+
+固定初始状态 \(s_0\)。利用迭代期望定律，
+
+
+
+\[
+\begin{aligned}
+V^\star(s_0)
+&=\sup_{\pi\in\Pi}\mathbb E\left[r(S_0,A_0)+\sum_{t=1}^{\infty}\gamma^t r(S_t,A_t)\mid S_0=s_0\right]\\
+&=\sup_{\pi\in\Pi}\mathbb E\left[r(s_0,A_0)+\mathbb E\left[\sum_{t=1}^{\infty}\gamma^t r(S_t,A_t)\mid\pi,(S_0,A_0,R_0,S_1)=(s_0,A_0,R_0,S_1)\right]\mid S_0=s_0\right]\\
+&\le\sup_{\pi\in\Pi}\mathbb E\left[r(s_0,A_0)+\sup_{\pi'\in\Pi}\mathbb E\left[\sum_{t=1}^{\infty}\gamma^t r(S_t,A_t)\mid\pi',(S_0,A_0,R_0,S_1)=(s_0,A_0,R_0,S_1)\right]\mid S_0=s_0\right]\\
+&\stackrel{(a)}{=}\sup_{\pi\in\Pi}\mathbb E\left[r(s_0,A_0)+\gamma V^\star(S_1)\mid S_0=s_0\right]\\
+&=\sup_{a_0\in\mathcal A}\mathbb E\left[r(s_0,a_0)+\gamma V^\star(S_1)\mid S_0=s_0,A_0=a_0\right]\\
+&\stackrel{(b)}{=}\mathbb E\left[r(s_0,A_0)+\gamma V^\star(S_1)\mid S_0=s_0,\tilde\pi\right].
+\end{aligned}
+\]
+
+
+
+这里，步骤 (a) 使用 (1.3)，步骤 (b) 使用 \(\tilde\pi\) 的定义。
+
+
+递归地应用同一论证（先以 \(S_1\) 为条件，然后以 \(S_2\) 为条件，依此类推）可得，对所有 \(t\ge0\)，
+
+
+
+\[
+V^\star(s_0)\le\mathbb E\left[r(S_0,A_0)+\gamma r(S_1,A_1)+\cdots+\gamma^tV^\star(S_{t+1})\mid S_0=s_0,\tilde\pi\right].
+\]
+
+
+
+令 \(t\to\infty\)，并使用支配收敛定理（因为 \(V^\star\) 有界），得到 \(V^\star(s_0)\le V^{\tilde\pi}(s_0)\)。按定义，\(V^{\tilde\pi}(s_0)\le\sup_{\pi\in\Pi}V^\pi(s_0)=V^\star(s_0)\)，故 \(V^{\tilde\pi}(s_0)=V^\star(s_0)\)。由于 \(s_0\) 任意，第一项结论成立。对于同一个策略 \(\tilde\pi\)，从 \(Q^\star(s,a)\) 出发作类似论证，可得对所有 \((s,a)\) 有 \(Q^{\tilde\pi}(s,a)=Q^\star(s,a)\)，从而完成证明。
+
+
+这说明，在性能上没有任何损失地，我们可以将研究限制在确定性平稳策略上。下面这个同样归于 Bellman [1956] 的定理，给出最优动作价值函数的精确刻画。
+
+
+\begin{bookobject}{Theorem}{1.8}{定理 1.8（Bellman 最优性方程）}
+称向量 \(Q\in\mathbb R^{|S||A|}\) 满足 Bellman 最优性方程，如果对所有 \((s,a)\in\mathcal S\times\mathcal A\)，
+
+
+
+\[
+Q(s,a)=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}\left[\max_{a'\in\mathcal A}Q(s',a')\right].
+\]
+
+
+
+对于任意 \(Q\in\mathbb R^{|S||A|}\)，有 \(Q=Q^\star\) 当且仅当 \(Q\) 满足 Bellman 最优性方程。此外，任何由
+
+
+
+\[
+\pi(s)\in\arg\max_{a\in\mathcal A}Q^\star(s,a)
+\]
+
+
+
+定义的确定性策略都是最优策略（并以任意但固定的方式处理并列最大值）。
+
+
+
+\end{bookobject}
+在证明该结论前，先引入几个定义。令 \(\pi_Q\) 表示关于向量 \(Q\in\mathbb R^{|S||A|}\) 的贪心策略：
+
+
+
+\[
+\pi_Q(s)\in\arg\max_{a\in\mathcal A}Q(s,a),
+\]
+
+
+
+其中并列最大值以某种任意但固定的方式处理。使用这个记号，最优策略可以写为 \(\pi^\star=\pi_{Q^\star}\)。
+
+
+我们还使用如下记号，将向量 \(Q\) 映射为长度为 \(|S|\) 的向量：
+
+
+
+\[
+V_Q(s):=\max_{a\in\mathcal A}Q(s,a).
+\]
+
+
+
+Bellman 最优性算子 \(T_M:\mathbb R^{|S||A|}\to\mathbb R^{|S||A|}\) 定义为
+
+
+
+\[
+TQ:=r+\gamma PV_Q. \tag{1.4}
+\]
+
+
+
+使用该记号，Bellman 最优性方程简洁地写成 \(Q=TQ\)。因此，上一个定理说明 \(Q=Q^\star\) 当且仅当 \(Q\) 是算子 \(T\) 的不动点。
+
+\begin{annotationbox}[最大化与期望的先后顺序]{易错点}
+Bellman 最优方程中的结构是
+\[
+\mathbb E_{s'\sim P(\cdot\mid s,a)}\!\left[\max_{a'}Q^\star(s',a')\right],
+\]
+因为智能体先观察到下一状态 \(s'\)，随后才选择 \(a'\)。一般不能把它替换为 \(\max_{a'}\mathbb E[Q^\star(s',a')]\)：后者要求在看到 \(s'\) 之前就固定同一个续接动作，信息结构更弱。这个顺序也是动态规划能够逐状态贪心的原因。
+\end{annotationbox}
+
+证明。 先证明
+
+
+
+\[
+V^\star(s)=\max_{a\in\mathcal A}Q^\star(s,a). \tag{1.5}
+\]
+
+
+
+令 \(\pi^\star\) 为定理 1.7 中存在的最优确定性平稳策略。考虑这样一个（非平稳）策略：在状态 \(s\) 的时刻 0 采取动作 \(a\)，此后遵循 \(\pi^\star\)。根据 \(V^\star\) 是对所有（可能非平稳的）策略取上确界的定义，
+
+
+
+\[
+V^\star(s)\ge Q^{\pi^\star}(s,a)=Q^\star(s,a),
+\]
+
+
+
+其中最后一个等式使用 \(\pi^\star\) 对所有起始状态均最优。由于 \(a\) 任意，得到 \(V^\star(s)\ge\max_aQ^\star(s,a)\)。反过来，因为 \(\pi^\star\) 是确定性的，由引理 1.4，
+
+
+
+\[
+V^\star(s)=V^{\pi^\star}(s)=Q^{\pi^\star}(s,\pi^\star(s))\le\max_aQ^{\pi^\star}(s,a)=\max_aQ^\star(s,a),
+\]
+
+
+
+从而证明 (1.5)。
+
+
+先证明正向，即 \(Q^\star\) 满足 \(Q^\star=TQ^\star\)。对于任意 \((s,a)\)，
+
+
+
+\[
+\begin{aligned}
+Q^\star(s,a)
+&=\sup_{\pi\in\Pi}Q^\pi(s,a)\\
+&=r(s,a)+\gamma\sup_{\pi\in\Pi}\mathbb E_{s'\sim P(\cdot\mid s,a)}[V^\pi(s')]\\
+&=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}\left[\sup_{\pi\in\Pi}V^\pi(s')\right]\\
+&=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[V^\star(s')]\\
+&=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}\left[\max_{a'}Q^\star(s',a')\right].
+\end{aligned}
+\]
+
+
+
+第三行使用转移分布不依赖于 \(\pi\)，最后一行使用 (1.5)。这证明了充分性。
+
+
+反过来，假设对某个 \(Q\) 有 \(Q=TQ\)。下面证明 \(Q=Q^\star\)。令 \(\pi=\pi_Q\) 为关于 \(Q\) 的贪心策略。恒等式 \(Q=TQ\) 意味着
+
+
+
+\[
+Q(s,a)=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[V_Q(s')]=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[Q(s',\pi(s'))],
+\]
+
+
+
+其矩阵形式为 \(Q=r+\gamma P^\pi Q\)。因此，由推论 1.5，
+
+
+
+\[
+Q=(I-\gamma P^\pi)^{-1}r=Q^\pi.
+\]
+
+
+
+还需证明 \(\pi\) 最优。令 \(\pi'\) 为任意其他确定性平稳策略。首先，
+
+
+
+\[
+[(P^\pi-P^{\pi'})Q^\pi](s,a)=\mathbb E_{s'\sim P(\cdot\mid s,a)}[Q^\pi(s',\pi(s'))-Q^\pi(s',\pi'(s'))]\ge0,
+\]
+
+
+
+因为 \(\pi\) 关于 \(Q=Q^\pi\) 是贪心的。使用 \(Q^\pi=r+\gamma P^\pi Q^\pi\) 以及 \(Q^{\pi'}=(I-\gamma P^{\pi'})^{-1}r\)，有
+
+
+
+\[
+\begin{aligned}
+Q^\pi-Q^{\pi'}
+&=(I-\gamma P^{\pi'})^{-1}\left[(I-\gamma P^{\pi'})-(I-\gamma P^\pi)\right]Q^\pi\\
+&=\gamma(I-\gamma P^{\pi'})^{-1}(P^\pi-P^{\pi'})Q^\pi\ge0.
+\end{aligned}
+\]
+
+
+
+最后一步使用 \((I-\gamma P^{\pi'})^{-1}\) 的元素非负；事实上
+
+
+
+\[
+(I-\gamma P^{\pi'})^{-1}=\sum_{t=0}^{\infty}\gamma^t(P^{\pi'})^t.
+\]
+
+
+
+因此，对所有确定性平稳 \(\pi'\) 都有 \(Q^\pi\ge Q^{\pi'}\)。定理 1.7 说明最优策略存在于确定性平稳策略集合中，而 \(\pi\) 支配其中所有策略，所以 \(\pi\) 必定全局最优。因此 \(Q=Q^\pi=Q^\star\)，证明完毕。
+
+
+
+
+
+
+
+
+\subsection{有限时域马尔可夫决策过程}
+
+在某些情形中，研究有限时域（因而随时间变化的）马尔可夫决策过程更自然；见下文讨论。一个有限时域、随时间变化的 MDP
+
+
+
+\[
+M=(S,A,\{P_h\}_{h=0}^{H-1},\{r_h\}_{h=0}^{H-1},H,\mu)
+\]
+
+
+
+由以下部分指定：
+
+
+\begin{itemize}
+\item 状态空间 \(S\)，可以是有限的或无限的；\item 动作空间 \(A\)，可以是有限的或无限的；\item 随时间变化的转移核 \(P_h:S\times\mathcal A\to\Delta(S)\)，其中 \(\Delta(S)\) 是 \(S\) 上的概率分布集合。\(P_h(s'\mid s,a)\) 是在时间步 \(h\) 的状态 \(s\) 采取动作 \(a\) 后转移到状态 \(s'\) 的概率。（当 \(P_h\) 不依赖于 \(h\) 时，就恢复平稳设定。）\item 随时间变化的奖励函数 \(r_h:S\times\mathcal A\to[0,1]\)，其中 \(r_h(s,a)\) 是在时间步 \(h\) 的状态 \(s\) 采取动作 \(a\) 得到的即时奖励。更一般地，可以允许 \(r_h(s,a)\) 是随机的，但为简单起见我们关注确定性奖励；\item 正整数时域 \(H\)；\item 初始状态分布 \(\mu\in\Delta(S)\)，规定 \(s_0\) 如何生成。\end{itemize}
+
+（可能非平稳且随机的）策略 \(\pi\) 在每个时间 \(h\) 指定一个以截至时间 \(h\) 观察到的历史为条件的动作分布。（等价地，在有限时域 MDP 中，不损失最优性地可以只考虑 Markov 策略 \(\pi(s,h)\)；见下方定理。）
+
+
+对于策略 \(\pi\)、状态 \(s\) 以及时间 \(h\in\{0,\ldots,H\}\)，定义从时间 \(h\) 开始的期望累积奖励价值函数 \(V_h^\pi:S\to\mathbb R\)：
+
+
+
+\[
+V_h^\pi(s)=\mathbb E\left[\sum_{t=h}^{H-1}r_t(S_t,A_t)\ \middle|\ \pi,S_h=s\right].
+\]
+
+
+
+其中 \(r_t\) 表示阶段 \(t\) 的奖励函数，期望针对由 \(\pi\) 和转移核诱导的轨迹取值。同样，定义状态—动作价值函数 \(Q_h^\pi:S\times\mathcal A\to\mathbb R\)：
+
+
+
+\[
+Q_h^\pi(s,a)=\mathbb E\left[\sum_{t=h}^{H-1}r_t(S_t,A_t)\ \middle|\ \pi,S_h=s,A_h=a\right].
+\]
+
+
+
+我们还写作 \(V^\pi(s)=V_0^\pi(s)\)，并注意到对所有 \(s\) 有 \(V_H^\pi(s)\equiv0\)。
+
+
+用有限时域 Bellman 算子可以如下写出递推。对于函数 \(f:S\times\mathcal A\to\mathbb R\)，定义阶段 \(h\) 的最优 Bellman 算子 \(T_h\)：
+
+
+
+\[
+(T_hf)(s,a):=r_h(s,a)+\mathbb E_{s'\sim P_h(\cdot\mid s,a)}\left[\max_{a'\in\mathcal A}f(s',a')\right].
+\]
+
+
+
+在此定义下，最优 Q 函数满足
+
+
+
+\[
+Q_H^\star\equiv0,\qquad Q_h^\star=T_hQ_{h+1}^\star\quad\text{for }h=H-1,\ldots,0.
+\]
+
+
+
+给定起始状态 \(s\)，目标是寻找使价值最大化的策略，即
+
+
+
+\[
+\max_\pi V^\pi(s). \tag{1.6}
+\]
+
+
+
+其中最大值取遍所有（可能非平稳且随机的）策略。
+
+
+\begin{bookobject}{Theorem}{1.9}{定理 1.9（Bellman 最优性方程：有限时域）}
+对 \(h\in\{0,\ldots,H\}\)，定义
+
+
+
+\[
+Q_h^\star(s,a)=\sup_\pi Q_h^\pi(s,a),
+\]
+
+
+
+其中上确界取遍所有（可能非平稳且随机的）策略，并对所有 \((s,a)\) 定义 \(Q_H^\star(s,a)\equiv0\)（终止条件）。那么，\(\{Q_h^\star\}_{h=0}^H\) 是唯一一组函数，使得对所有 \(h\in\{0,\ldots,H-1\}\) 以及 \((s,a)\in\mathcal S\times\mathcal A\)，
+
+
+
+\[
+Q_h(s,a)=r_h(s,a)+\mathbb E_{s'\sim P_h(\cdot\mid s,a)}\left[\max_{a'\in\mathcal A}Q_{h+1}(s',a')\right]. \tag{1.7}
+\]
+
+
+
+此外，任何满足
+
+
+
+\[
+\pi^\star(s,h)\in\arg\max_{a\in\mathcal A}Q_h^\star(s,a),\qquad h=0,\ldots,H-1,
+\]
+
+
+
+的策略都是最优策略。
+
+
+\end{bookobject}
+证明留给读者作为练习。（证明通过反向归纳得到。）
+
+\begin{annotationbox}[有限时域为何不需要压缩性]{前后联系}
+有限时域递推以边界条件 \(V_H^\star=0\) 为起点，从 \(h=H-1\) 精确倒推到 \(h=0\)。误差不会因“等待迭代收敛”而产生，因此不需要 \(\gamma<1\) 或压缩映射定理。无限时域值迭代没有终止边界，只能依靠折扣压缩逐步逼近不动点；两者共享一步最优性原理，但收敛机制不同。
+\end{annotationbox}
+
+\subsection{计算复杂度}
+
+本节讨论：当 MDP \(M=(S,A,P,r,\gamma)\) 已知时，如何计算最优策略；这是强化学习中的经典规划问题。虽然本书有相当一部分关注统计极限，但理解计算极限同样有启发性。我们将考虑返回精确最优策略和近似最优策略的算法，尤其区分多项式时间算法与强多项式时间算法。
+
+
+假设 \((P,r,\gamma)\) 由有理数项指定。令 \(L(P,r,\gamma)\) 表示 \(M\) 描述的总比特长度。我们在标准比特复杂度模型中衡量运行时间：对具有 \(O(L(P,r,\gamma))\) 个比特的数字执行基本算术操作 \(+\)、\(-\)、\(\times\)、\(\div\) 所需时间视为单位时间。\footnote{等价地，可以让运行时间关于算法所操作数字的比特长度呈多项式增长。这里采用简化的单位代价模型，是为了显式保留对 \(L(P,r,\gamma)\) 的依赖。}在该模型中，可以期待一个运行时间关于 \(|S|\)、\(|A|\) 和 \(L(P,r,\gamma)\) 都是多项式的算法，并返回精确最优策略。
+
+
+理解哪些算法是强多项式的也很有用。在这里，不明确要求 \((P,r,\gamma)\) 为有理数。如果算法只用 \(|S|\) 和 \(|A|\) 的多项式运行时间（不依赖 \(L(P,r,\gamma)\)），并返回最优策略，则称其为强多项式算法。
+
+
+下面两个小节介绍计算 \(Q^\star\) 的经典迭代算法，随后讨论线性规划方法。
+
+
+
+
+\subsubsection{价值迭代}
+
+对于折扣 MDP，最简单的算法也许是反复应用 Bellman 最优性算子 \(T\)。从某个初始化 \(Q\) 开始，重复
+
+
+
+\[
+Q\leftarrow TQ.
+\]
+
+
+
+该算法称为 Q 函数迭代。
+
+
+\begin{bookobject}{Lemma}{1.10}{引理 1.10（压缩性）}
+对任意 \(Q,Q'\in\mathbb R^{|S||A|}\)，
+
+
+
+
+\[
+\|TQ-TQ'\|_\infty\le\gamma\|Q-Q'\|_\infty.
+\]
+\end{bookobject}
+
+\begin{explanationbox}[压缩性把局部更新变成全局收敛]
+最优 Bellman 算子先对动作取最大值，再经转移核求期望；这两步在 \(\ell_\infty\) 范数下都不会放大差异，只有折扣乘子贡献 \(\gamma\)。因此
+\[
+\|TQ-TQ'\|_\infty\le\gamma\|Q-Q'\|_\infty.
+\]
+反复应用得到第 \(k\) 次迭代误差至多为 \(\gamma^k\) 倍初始误差。Q-learning \cite{c01watkins1992qlearning} 可以看作对同一方程的随机异步近似：它以单个样本替代转移期望；UCB 类方法则在备份中加入置信奖励，以同时处理估计与探索。压缩结论本身只处理规划误差，不自动给出采样误差或探索保证。
+\end{explanationbox}
+
+证明。 首先，对任意 \(s\in\mathcal S\)，声称
+
+
+
+\[
+|V_Q(s)-V_{Q'}(s)|\le\max_{a\in\mathcal A}|Q(s,a)-Q'(s,a)|.
+\]
+
+
+
+假设 \(V_Q(s)\ge V_{Q'}(s)\)（另一种情形对称），并令 \(a\in\arg\max_{a\in\mathcal A}Q(s,a)\) 为 \(Q\) 在 \(s\) 处的贪心动作。于是
+
+
+
+\[
+\begin{aligned}
+V_Q(s)-V_{Q'}(s)
+&=Q(s,a)-\max_{a'\in\mathcal A}Q'(s,a')\\
+&\le Q(s,a)-Q'(s,a)\\
+&\le\max_{a\in\mathcal A}|Q(s,a)-Q'(s,a)|.
+\end{aligned}
+\]
+
+
+
+利用该界，
+
+
+
+\[
+\begin{aligned}
+\|TQ-TQ'\|_\infty
+&=\gamma\|PV_Q-PV_{Q'}\|_\infty
+=\gamma\|P(V_Q-V_{Q'})\|_\infty\\
+&\le\gamma\|V_Q-V_{Q'}\|_\infty
+=\gamma\max_s|V_Q(s)-V_{Q'}(s)|\\
+&\le\gamma\max_s\max_a|Q(s,a)-Q'(s,a)|
+=\gamma\|Q-Q'\|_\infty.
+\end{aligned}
+\]
+
+
+
+其中 \(\|Px\|_\infty\le\|x\|_\infty\) 是因为 \(Px\) 的每个分量都是 \(x\) 中各元素的凸组合。
+
+
+下面的结果界定了由近似 Q 函数诱导的贪心策略的次优程度。
+
+
+\begin{bookobject}{Lemma}{1.11}{引理 1.11（Q 误差放大）}
+对任意 \(Q\in\mathbb R^{|S||A|}\)，
+
+
+
+\[
+V^{\pi_Q}\ge V^\star-\frac{2\|Q-Q^\star\|_\infty}{1-\gamma}\mathbf 1,
+\]
+
+
+
+其中 \(\mathbf1\) 表示全为 \(1\) 的向量。
+\end{bookobject}
+
+证明。 固定状态 \(s\)，令 \(a=\pi_Q(s)\)。则
+
+
+
+\[
+V^\star(s)-V^{\pi_Q}(s)=Q^\star(s,\pi^\star(s))-Q^{\pi_Q}(s,a)
+\]
+
+
+
+
+\[
+=Q^\star(s,\pi^\star(s))-Q^\star(s,a)+Q^\star(s,a)-Q^{\pi_Q}(s,a).
+\]
+
+
+
+对第一项，由于 \(a\) 是关于 \(Q\) 的贪心动作，\(Q(s,\pi^\star(s))\le Q(s,a)\)，从而
+
+
+
+\[
+Q^\star(s,\pi^\star(s))-Q^\star(s,a)
+\le Q^\star(s,\pi^\star(s))-Q(s,\pi^\star(s))+Q(s,a)-Q^\star(s,a)
+\le2\|Q-Q^\star\|_\infty.
+\]
+
+
+
+对第二项，\(\pi_Q\) 的 Bellman 一致性给出
+
+
+
+\[
+Q^\star(s,a)-Q^{\pi_Q}(s,a)=\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[V^\star(s')-V^{\pi_Q}(s')]\le\gamma\|V^\star-V^{\pi_Q}\|_\infty.
+\]
+
+
+
+合并可得
+
+
+
+\[
+V^\star(s)-V^{\pi_Q}(s)\le2\|Q-Q^\star\|_\infty+\gamma\|V^\star-V^{\pi_Q}\|_\infty.
+\]
+
+
+
+对左侧关于 \(s\) 取上确界，得到
+
+
+
+\[
+\|V^\star-V^{\pi_Q}\|_\infty\le2\|Q-Q^\star\|_\infty+\gamma\|V^\star-V^{\pi_Q}\|_\infty,
+\]
+
+
+
+整理即得
+
+
+
+\[
+\|V^\star-V^{\pi_Q}\|_\infty\le\frac2{1-\gamma}\|Q-Q^\star\|_\infty,
+\]
+
+
+
+等价地，\(V^{\pi_Q}\ge V^\star-\frac2{1-\gamma}\|Q-Q^\star\|_\infty\mathbf1\)。
+
+
+\begin{bookobject}{Theorem}{1.12}{定理 1.12（Q 函数迭代收敛）}
+令 \(Q^{(0)}=0\)，并对 \(k=0,1,\ldots\) 定义
+
+
+
+\[
+Q^{(k+1)}=TQ^{(k)}.
+\]
+
+
+
+令 \(\pi^{(k)}=\pi_{Q^{(k)}}\)。当
+
+
+
+\[
+k\ge\frac1{1-\gamma}\log\left(\frac2{(1-\gamma)^2\epsilon}\right)
+\]
+
+
+
+时，有
+
+
+
+\[
+V^{\pi^{(k)}}\ge V^\star-\epsilon\mathbf1.
+\]
+\end{bookobject}
+
+证明。 因为 \(\|Q^\star\|_\infty\le1/(1-\gamma)\)，且 \(Q^{(k)}=T^kQ^{(0)}\)、\(Q^\star=TQ^\star\)，压缩性（引理 1.10）给出
+
+
+
+\[
+\begin{aligned}
+\|Q^{(k)}-Q^\star\|_\infty
+&=\|T^kQ^{(0)}-T^kQ^\star\|_\infty\\
+&\le\gamma^k\|Q^{(0)}-Q^\star\|_\infty
+=\gamma^k\|Q^\star\|_\infty\\
+&\le\frac{\gamma^k}{1-\gamma}
+\le\frac{\exp(-(1-\gamma)k)}{1-\gamma},
+\end{aligned}
+\]
+
+
+
+其中使用了 \(\gamma^k\le\exp(-(1-\gamma)k)\)。按上述方式选择 \(k\)，可确保 \(\|Q^{(k)}-Q^\star\|_\infty\le(1-\gamma)\epsilon/2\)，再应用引理 1.11 即得 \(V^{\pi^{(k)}}\ge V^\star-\epsilon\mathbf1\)。
+
+
+精确解的迭代复杂度。 上述结果保证 Q 函数迭代以几何速度收敛到 \(Q^\star\)，因而在 \(O(\frac1{1-\gamma}\log\frac1\epsilon)\) 次迭代后得到 \(\epsilon\)-最优策略。若 \((P,r,\gamma)\) 为有理数，可以把该收敛性与标准的比特复杂度分离论证结合起来，从而在精确设定下得到更强结论。具体而言，当数据的总描述长度为 \(L(P,r,\gamma)\) 时，任意固定确定性平稳策略的价值都可以写成这些输入的有理函数，其分子和分母的比特长度关于 \(L(P,r,\gamma)\) 为多项式。因此，在有限个确定性平稳策略中，要么两个策略的价值完全相同（真正的并列），要么其价值至少相差 \(2^{-\operatorname{poly}(L(P,r,\gamma))}\)。所以，一旦 \(\|Q^{(k)}-Q^\star\|_\infty\) 小于相应阈值，关于 \(Q^{(k)}\) 的任意贪心策略都必须是最优的（允许任意并列处理）。当 \(\gamma\) 被视为固定常数时，这给出了表 1.1 中的多项式时间界。
+
+
+价值迭代不是强多项式的：当 \(\gamma\uparrow1\) 时，达到分离尺度所需的迭代次数可以任意增大；此外，如果不显式诉诸比特长度论证，该算法甚至可能无法在有限时间内认证精确最优性。
+
+
+
+
+
+
+
+
+
+
+\subsubsection{策略迭代}
+
+折扣 MDP 的策略迭代从任意确定性平稳策略 \(\pi_0\) 开始，并对 \(k=0,1,2,\ldots\) 重复：
+
+\begin{annotationbox}[策略评估与策略改进的接口]{实现说明}
+一次策略迭代包含两个不同计算问题：先解
+\[
+Q^{\pi_k}=r+\gamma P^{\pi_k}Q^{\pi_k},
+\]
+再令 \(\pi_{k+1}(s)\in\arg\max_a Q^{\pi_k}(s,a)\)。精确求解线性系统得到经典策略迭代；用若干次 Bellman 评价更新近似求解，则得到 modified policy iteration。actor--critic \cite{c01konda2000actor} 也保留这一“评价—改进”分工，但 critic 用数据估计价值，actor 以参数化梯度而非完整逐状态贪心来改进策略。
+\end{annotationbox}
+
+
+\begin{enumerate}
+\item 策略评估。 计算当前策略的价值。例如，通过求解线性方程组 
+\[
+V^{\pi_k}=r(\cdot,\pi_k(\cdot))+\gamma P^{\pi_k}V^{\pi_k}
+\]
+ 计算 \(V^{\pi_k}\)，然后使用 
+\[
+Q^{\pi_k}(s,a)=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[V^{\pi_k}(s')]
+\]
+ 得到 \(Q^{\pi_k}\)。（等价地，也可以直接使用公式 (1.2) 计算 \(Q^{\pi_k}\)。）\item 策略改进。 更新为关于 \(Q^{\pi_k}\) 的贪心策略： 
+\[
+\pi_{k+1}=\pi_{Q^{\pi_k}}.
+\]
+\end{enumerate}
+
+第一步称为策略评估，第二步称为策略改进。
+
+
+\begin{bookobject}{Lemma}{1.13}{引理 1.13（策略迭代的单调性与压缩性）}
+对所有 \(k\ge0\)：
+
+
+1.（夹逼界）\(Q^{\pi_{k+1}}\ge TQ^{\pi_k}\ge Q^{\pi_k}\)（逐元素）； 2.（向最优性的几何压缩） 
+\[
+\|Q^\star-Q^{\pi_{k+1}}\|_\infty\le\gamma\|Q^\star-Q^{\pi_k}\|_\infty.
+\]
+\end{bookobject}
+
+证明。 反复使用 \(T\) 的单调性和关于 \(\|\cdot\|_\infty\) 的 \(\gamma\)-压缩性（引理 1.10），以及对任意策略 \(\pi\) 有 \(Q^\star\ge Q^\pi\)（逐元素）。
+
+
+步骤 1：\(TQ^{\pi_k}\ge Q^{\pi_k}\)。对确定性 \(\pi_k\)，有 \(V^{\pi_k}(s)=Q^{\pi_k}(s,\pi_k(s))\)。此外，按定义 \(V_{Q^{\pi_k}}(s)=\max_aQ^{\pi_k}(s,a)\ge Q^{\pi_k}(s,\pi_k(s))=V^{\pi_k}(s)\)。因此，对每个 \((s,a)\)，
+
+
+
+\[
+TQ^{\pi_k}(s,a)=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[V_{Q^{\pi_k}}(s')]\ge r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[V^{\pi_k}(s')]=Q^{\pi_k}(s,a).
+\]
+
+
+
+步骤 2：\(Q^{\pi_{k+1}}\ge TQ^{\pi_k}\)。令 \(\pi'=\pi_{k+1}=\pi_{Q^{\pi_k}}\)。定义作用在状态价值上的策略特定 Bellman 评估算子
+
+
+
+\[
+(T^{\pi'}V)(s):=r(s,\pi'(s))+\gamma\mathbb E_{s'\sim P(\cdot\mid s,\pi'(s))}[V(s')].
+\]
+
+
+
+该算子是单调的，并且关于 \(\|\cdot\|_\infty\) 是 \(\gamma\)-压缩的，具有唯一不动点 \(V^{\pi'}\)。由于 \(\pi'\) 关于 \(Q^{\pi_k}\) 是贪心的，
+
+
+
+\[
+\begin{aligned}
+(T^{\pi'}V^{\pi_k})(s)
+&=r(s,\pi'(s))+\gamma\mathbb E_{s'\sim P(\cdot\mid s,\pi'(s))}[V^{\pi_k}(s')]\\
+&=Q^{\pi_k}(s,\pi'(s))
+=\max_aQ^{\pi_k}(s,a)=V_{Q^{\pi_k}}(s)\ge V^{\pi_k}(s).
+\end{aligned}
+\]
+
+
+
+反复应用 \(T^{\pi'}\) 并使用单调性，得到递增序列
+
+
+
+\[
+V^{\pi_k}\le T^{\pi'}V^{\pi_k}\le(T^{\pi'})^2V^{\pi_k}\le\cdots,
+\]
+
+
+
+它收敛到不动点 \(V^{\pi'}\)。因此 \(V^{\pi_{k+1}}=V^{\pi'}\ge V_{Q^{\pi_k}}\)（逐元素）。现在，对任意 \((s,a)\)，
+
+
+
+\[
+Q^{\pi_{k+1}}(s,a)=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[V^{\pi_{k+1}}(s')]\ge r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}[V_{Q^{\pi_k}}(s')]=TQ^{\pi_k}(s,a),
+\]
+
+
+
+从而证明夹逼界。
+
+
+步骤 3：压缩。 由于 \(Q^\star=TQ^\star\) 且逐元素有 \(Q^\star\ge Q^{\pi_{k+1}}\ge TQ^{\pi_k}\)，
+
+
+
+\[
+0\le Q^\star-Q^{\pi_{k+1}}\le Q^\star-TQ^{\pi_k}=TQ^\star-TQ^{\pi_k}.
+\]
+
+
+
+取 \(\|\cdot\|_\infty\) 并应用引理 1.10，得到
+
+
+
+\[
+\|Q^\star-Q^{\pi_{k+1}}\|_\infty\le\|TQ^\star-TQ^{\pi_k}\|_\infty\le\gamma\|Q^\star-Q^{\pi_k}\|_\infty,
+\]
+
+
+
+结论成立。
+
+
+由引理 1.13 立即得到几何收敛界。
+
+
+\begin{bookobject}{Theorem}{1.14}{定理 1.14（策略迭代收敛）}
+令 \(\pi_0\) 为任意初始确定性平稳策略，令 \(\{\pi_k\}\) 为策略迭代生成的序列。对所有 \(k\ge0\)，
+
+
+
+\[
+\|Q^\star-Q^{\pi_k}\|_\infty\le\gamma^k\|Q^\star-Q^{\pi_0}\|_\infty\le\frac{\gamma^k}{1-\gamma}.
+\]
+
+
+
+特别地，当
+
+
+
+\[
+k\ge\frac1{1-\gamma}\log\frac1{(1-\gamma)\epsilon}
+\]
+
+
+
+时，有逐元素性能保证
+
+
+
+\[
+Q^{\pi_k}\ge Q^\star-\epsilon\mathbf1.
+\]
+
+
+
+精确解的迭代复杂度。 策略迭代单调提高价值并以几何速度收敛；但与价值迭代不同，它可以在有限次迭代中以精确最优策略终止，因为只有在贪心动作改变时策略才改变。一个朴素的最坏情况迭代次数界是确定性平稳策略的数量 \(|A|^{|S|}\)，因为策略迭代不会重新访问一个策略。一个适度的改进将其改进为 \(|A|^{|S|}/|S|\)。更强地，在单位成本实数运算的强多项式模型中，并将 \(\gamma\) 视为固定值时，已有关于 \(|S|\) 与 \(|A|\) 的多项式迭代次数界；见表 1.1 和第 1.6 节。
+\end{bookobject}
+
+\subsubsection{有限时域 MDP 的价值迭代}
+
+现在给出有限时域 MDP 的价值迭代算法。在有限时域（随时间变化）的设定中，通过反向归纳进行动态规划可以精确计算最优价值函数；价值迭代和策略迭代的自然对应物重合。
+
+
+令对所有 \((s,a)\) 有 \(Q_H(s,a)\equiv0\)。对 \(h=H-1,H-2,\ldots,0\)，定义
+
+
+
+\[
+Q_h(s,a)=r_h(s,a)+\mathbb E_{s'\sim P_h(\cdot\mid s,a)}\left[\max_{a'\in\mathcal A}Q_{h+1}(s',a')\right]. \tag{1.8}
+\]
+
+
+
+等价地，也可以初始化 \(Q_{H-1}(s,a)=r_{H-1}(s,a)\)，然后对 \(h=H-2,\ldots,0\) 运行同一递推。由定理 1.9，所得函数对所有 \(h\in\{0,\ldots,H\}\) 满足 \(Q_h=Q_h^\star\)，并且
+
+
+
+\[
+\pi(s,h)\in\arg\max_{a\in\mathcal A}Q_h^\star(s,a)
+\]
+
+
+
+（以任意方式处理并列）是最优的。
+
+
+
+\subsubsection{线性规划方法}
+
+当 MDP 已知时，理解另一种计算最优策略的方法很有帮助。具体地，考虑折扣 MDP \(M=(S,A,P,r,\gamma,\mu)\)，其中 \(P,r,\gamma\) 由有理数指定。从比特复杂度角度看，上面的迭代算法通常不是输入描述长度的多项式时间算法，因为其迭代复杂度通常多项式依赖于 \(1/(1-\gamma)\)；而 \(1/(1-\gamma)\) 的有理数值可能只需 \(O(\log\frac1{1-\gamma})\) 个比特表示。相比之下，LP 方法在标准比特模型中给出多项式时间算法。
+
+
+\paragraph{原始 LP}
+
+考虑变量 \(V\in\mathbb R^{|S|}\) 上的线性规划：
+
+
+
+\[
+\begin{aligned}
+\min\quad&\sum_{s\in\mathcal S}\mu(s)V(s)\\
+\text{s.t.}\quad&V(s)\ge r(s,a)+\gamma\sum_{s'\in\mathcal S}P(s'\mid s,a)V(s')
+&&\forall s\in\mathcal S,a\in\mathcal A.
+\end{aligned}
+\]
+
+
+
+可行域恰好是那些逐元素支配其 Bellman 最优性备份的价值函数集合。最优价值函数 \(V^\star\) 是逐元素意义下的唯一最小可行向量。如果 \(\mu\) 具有满支撑，则 \(V^\star\) 也是上述目标函数的唯一优化器（因为增大任意坐标都会增大目标函数）。
+
+
+\paragraph{对偶 LP 与状态—动作多面体}
+
+下面引入折扣占用测度，它给出一个方便的对偶视角。对于（可能随机的）平稳策略 \(\pi\) 和固定起始状态 \(s_0\)，定义状态—动作对上的分布
+
+
+
+\[
+d_{s_0}^\pi(s,a):=(1-\gamma)\sum_{t=0}^{\infty}\gamma^t\Pr_\pi(s_t=s,a_t=a\mid s_0). \tag{1.9}
+\]
+
+
+
+容易验证，\(d_{s_0}^\pi\) 是 \(S\times A\) 上的概率分布，因为 \((1-\gamma)\sum_{t\ge0}\gamma^t=1\)。对于初始状态分布 \(\mu\)，还定义平均占用测度
+
+
+
+\[
+d_\mu^\pi(s,a):=\mathbb E_{s_0\sim\mu}[d_{s_0}^\pi(s,a)].
+\]
+
+
+
+流（ 一致性）约束。 折扣占用测度满足一个线性递推。对于固定起始状态 \(s_0\)，对每个 \(s\in S\) 有
+
+
+
+\[
+\sum_{a\in A}d_{s_0}^\pi(s,a)
+=(1-\gamma)\mathbf 1\{s=s_0\}
++\gamma\sum_{s'\in S}\sum_{a'\in A}P(s\mid s',a')d_{s_0}^\pi(s',a'). \tag{1.10}
+\]
+
+
+
+对 \(s_0\sim\mu\) 对 (1.10) 取平均，得到 \(d_\mu^\pi\) 的相应关系：
+
+
+
+\[
+\sum_{a\in A}d_\mu^\pi(s,a)
+=(1-\gamma)\mu(s)
++\gamma\sum_{s'\in S}\sum_{a'\in A}P(s\mid s',a')d_\mu^\pi(s',a')
+\qquad\forall s\in S. \tag{1.11}
+\]
+
+
+
+受 (1.11) 启发，定义状态—动作多面体
+
+
+
+\[
+K_\mu:=\left\{d\in\mathbb R^{|S|\cdot|A|}:\ d(s,a)\ge0\ \forall(s,a),\quad
+\sum_{a\in A}d(s,a)=(1-\gamma)\mu(s)+\gamma\sum_{s'\in S,a'\in A}P(s\mid s',a')d(s',a')\ \forall s\in S\right\}.
+\]
+
+
+
+\begin{bookobject}{Proposition}{1.15}{命题 1.15}
+\(K_\mu\) 恰好是由平稳策略诱导的折扣占用测度集合：\(d\in K_\mu\) 当且仅当存在一个平稳（可能随机的）策略 \(\pi\)，使得 \(d_\mu^\pi=d\)。
+\end{bookobject}
+
+\subsection*{【推导补充】命题 1.15 的完整证明}
+任取平稳策略 \(\pi\)，其占用测度非负，并由对时刻 \(t=0\) 与 \(t\ge1\) 的访问概率分拆直接满足式 (1.11)，故 \(d_\mu^\pi\in K_\mu\)。反过来，给定 \(d\in K_\mu\)，令状态边缘 \(x(s)=\sum_a d(s,a)\)。对所有 \(x(s)>0\) 的状态定义
+\[
+\pi(a\mid s)=\frac{d(s,a)}{x(s)};
+\]
+对 \(x(s)=0\) 的状态任取动作分布。流约束可写为
+\[
+x=(1-\gamma)\mu+\gamma (P^\pi)^\top x.
+\]
+由于 \(\gamma<1\)，该线性方程的解唯一。策略 \(\pi\) 的状态占用边缘满足同一方程，故等于 \(x\)；再由定义 \(d_\mu^\pi(s,a)=x(s)\pi(a\mid s)=d(s,a)\)。零占用状态上的任意选择不影响等式，因为这些状态在折扣访问分布下从未出现。
+
+\begin{annotationbox}[对偶变量为何是一条策略的访问频率]{直观理解}
+原始 LP 为每个状态寻找满足全部 Bellman 上界的最小价值；对偶 LP 则把权重放在状态—动作约束上。流约束保证这些权重不是任意非负数，而是某个策略真实可产生的折扣访问频率。于是原始变量回答“每个状态值多少”，对偶变量回答“策略把时间花在哪里”，互补松弛把正占用动作与 Bellman 等号联系起来。
+\end{annotationbox}
+
+
+\paragraph{对偶 LP}
+
+利用恒等式
+
+
+
+\[
+V^\pi(\mu)=\mathbb E\left[\sum_{t=0}^{\infty}\gamma^t r(s_t,a_t)\right]
+=\frac1{1-\gamma}\sum_{s\in S}\sum_{a\in A}d_\mu^\pi(s,a)r(s,a),
+\]
+
+
+
+可以在变量 \(d\in\mathbb R^{|S|\cdot|A|}\) 上写出一个对偶 LP：
+
+
+
+\[
+\begin{aligned}
+\max\quad&\frac1{1-\gamma}\sum_{s\in S}\sum_{a\in A}d(s,a)r(s,a)\\
+\text{s.t.}\quad&d\in K_\mu.
+\end{aligned}
+\]
+
+
+
+可以验证，该 LP 是上面原始 LP 的对偶（并且在标准条件下成立强对偶性）。这一对偶视角提供了计算最优策略的另一条路径。
+
+
+如果 \(d^\star\) 是一个最优解且 \(\mu\) 具有满支撑，则可以按如下方式恢复一个最优策略：
+
+
+
+\[
+\pi^\star(a\mid s)=\frac{d^\star(s,a)}{\sum_{a'}d^\star(s,a')}
+\qquad\text{whenever }\sum_{a'}d^\star(s,a')>0.
+\]
+
+
+
+对于占用测度为零的状态，\(\pi^\star(\cdot\mid s)\) 可以任意定义。另一个最优策略是
+
+
+
+\[
+\pi^\star(s)\in\arg\max_a d^\star(s,a);
+\]
+
+
+
+当优化器唯一时，这两种策略一致。
+
+
+\paragraph{精确解的计算复杂度}
+
+表 1.1 总结了当系数为有理数并在比特模型中衡量复杂度时，求解该 LP 的标准运行时间界。针对折扣 MDP 的 LP 也有具有强保证的专门内点方法；见第 1.6 节的参考文献和进一步讨论。
+
+
+\paragraph{策略迭代与单纯形法}
+
+策略迭代可以解释为与之相关的 LP 形式的枢轴方法（在适当的枢轴规则下，它尤其与单纯形型方法有公认的联系）。虽然单纯形法对一般 LP 不是强多项式的，但当折扣因子被视为固定值时，折扣 MDP 的策略迭代/单纯形变体具有强多项式时间保证；见 Ye [2011]。
+
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{2.3cm}p{5.2cm}p{6.0cm}@{}}
+\toprule
+方法 & 多项式时间界 & 强多项式时间界 \\
+\midrule
+价值迭代 &
+$\displaystyle |S|^2|A|\,
+\frac{L(P,r,\gamma)\log\!\frac1{1-\gamma}}{1-\gamma}$ &
+$\times$ \\
+策略迭代 &
+$\displaystyle (|S|^3+|S|^2|A|)
+\frac{L(P,r,\gamma)\log\!\frac1{1-\gamma}}{1-\gamma}$ &
+$\displaystyle (|S|^3+|S|^2|A|)
+\min\!\left\{\frac{|A|^{|S|}}{|S|},
+\frac{|S|^2|A|\log\!\frac{|S|}{1-\gamma}}{1-\gamma}\right\}$ \\
+线性规划算法 &
+$\displaystyle |S|^3|A|\,L(P,r,\gamma)$ &
+$\displaystyle |S|^4|A|^4\log\!\frac{|S|}{1-\gamma}$ \\
+\bottomrule
+\end{tabular}
+\caption{求得精确解的计算复杂度（省略通用常数）。多项式时间算法可以依赖比特复杂度 $L(P,r,\gamma)$，强多项式算法则不依赖它。价值迭代与策略迭代的迭代复杂度随 $1/(1-\gamma)$ 缩放；若 $\gamma$ 是输入的一部分，它们在比特长度模型下不是多项式时间。只有把 $\gamma$ 视为固定常数时，策略迭代才是强多项式的。线性规划法同时给出比特模型下的多项式算法和由内点法实现的强多项式算法。这里价值迭代每轮代价取 $|S|^2|A|$，策略迭代每轮代价取 $|S|^3+|S|^2|A|$。}
+\label{tab:ch1-complexity}
+\end{table}
+
+
+\paragraph{讨论：平稳模型与随时间变化的模型}
+
+就本书而言，同时研究两种模型是自然的：我们通常在无限时域折扣设定中假设平稳动力学，在有限时域设定中假设随时间变化的动力学。
+
+
+从理论角度看，有限时域、随时间变化的公式往往更方便：反向归纳避免了压缩性论证，并且许多尖锐的统计速率在该设定中可以用更简单的证明得到。
+
+
+从实践角度看，显式的随时间变化模型并不常见，因为它们使策略和值函数的表格表示分别按 \(O(H|S||A|)\) 和 \(O(H|S|)\) 扩展，即比平稳情形大一个 \(O(H)\) 因子。在实践中，人们常把时间信息折叠进状态（例如给状态增加时间索引），从而在扩展后的状态空间上恢复平稳 MDP，并可以自然地结合函数逼近，以紧凑地表示策略和值函数。
+
+
+
+
+
+
+
+
+\subsection{样本复杂度与采样模型}
+
+强化学习的大部分内容关注这样的任务：MDP 对学习者未知，但学习者需要找到近似最优策略（或等价地，获得近似最优回报）。我们将在若干不同的采样模型下研究这些问题；采样模型规定智能体如何获得关于未知底层 MDP 的信息。在每种模型中，我们关心计算近似最优策略所需的样本数量，即样本复杂度。最终，我们希望得到的结果在状态和动作数量很大（甚至 \(S\) 可数无限或不可数无限）时仍然有意义。这在精神上类似于监督学习中的泛化，但如我们将看到的，在强化学习中由于数据分布依赖于学习者的行为，这个问题从根本上更具挑战性。
+
+
+
+
+\paragraph{情节式设定}
+
+在情节式设定中，学习者以情节为单位与环境交互。每个情节中，学习者从初始状态 \(s_0\sim\mu\) 出发，行动有限步，观察所得轨迹；随后环境重置，并从 \(\mu\) 新抽取一个 \(s_0\)，开始新的情节。这种反馈模型既适用于有限时域也适用于无限时域 MDP：
+
+
+\begin{itemize}
+\item 有限时域 MDP： 每个情节恰好持续 \(H\) 步，之后环境重置为 \(s_0\sim\mu\)。\item 无限时域 MDP： 即使在无限时域折扣设定中，施加情节式协议也常常是自然的：在随机（有限）步数后结束每个情节。一种标准模型是在每个时间步以独立概率 \(1-\gamma\) 终止情节（等价地，情节长度服从几何分布）。终止后，状态重置为 \(s_0\sim\mu\)。在该协议下，一个情节中观察到的未折扣累积奖励，是无限时域折扣价值 \(V^\pi(\mu)\) 的无偏估计。\end{itemize}
+
+在此设定中，我们通常关心找到近似最优策略所需的情节数（PAC 保证），或者关心遗憾保证（将在第 6 章研究）。二者都是关于学习统计（样本）复杂度的陈述。
+
+
+情节式设定之所以具有挑战性，是因为智能体必须探索，才能获得有关相关状态—动作对的信息。正如第 6 章将看到的，这种探索必须具有策略性：仅仅随机行动可能极其低效。因此，研究一种抽象采样模型下的 RL 统计复杂度也常常很有帮助；该模型绕开了探索问题。
+
+
+
+\paragraph{生成模型设定}
+
+\begin{referencebox}[从 concentration 到 UCB 与 UCT]
+生成模型允许固定 \((s,a)\) 后独立重复采样，因此估计误差可直接用 Hoeffding 或 Bernstein 型集中不等式控制。在线 bandit 没有这种任意查询能力，UCB \cite{auer2002ucb} 用“经验均值 + 置信半径”在收益与信息之间取舍；UCT \cite{kocsis2006uct} 再把 UCB 原则递归用于搜索树节点。三者共享置信区间工具，但目标不同：生成模型分析通常给固定精度的 sample complexity，bandit 与 UCT 更常研究随时间累积的 regret 或搜索误差。
+\end{referencebox}
+
+生成模型（或模拟器 oracle）将一个状态—动作对 \((s,a)\) 作为输入，并返回一个独立样本 \(s'\sim P(\cdot\mid s,a)\) 以及奖励 \(r(s,a)\)（在随机奖励设定中，则返回一个独立的奖励样本）。该模型允许学习者直接从任意选定的 \((s,a)\) 采样转移，是将统计问题与探索动力学隔离开的便利抽象。
+
+
+
+\paragraph{离线 RL 设定}
+
+在离线 RL 中，智能体预先获得一个固定数据集，该数据集通常由某个（未知的）行为策略或策略混合生成。在最简单的模型中，数据集由元组 \(\{(s,a,r,s')\}\) 构成，其中在确定性奖励情形 \(r\) 对应 \(r(s,a)\)（在其他情形为奖励样本），并且 \(s'\sim P(\cdot\mid s,a)\)。为简单起见，可以假设数据集中的状态—动作对 \((s,a)\) 从 \(S\times\mathcal A\) 上某个分布 \(\nu\) 独立同分布地采样，随后根据给定 \((s,a)\) 的条件动力学抽取 \((r,s')\)。这个 i.i.d. 模型刻画了分布偏移和覆盖所带来的核心统计困难。
+
+
+
+\subsection{附加内容：优势与性能差异引理}
+
+以下对记号作一个约定：对于状态上的分布 \(\mu\)，我们将
+
+
+
+\[
+V^\pi(\mu)=\mathbb E_{s\sim\mu}[V^\pi(s)]
+\]
+
+
+
+记为 \(V^\pi(\mu)\)。
+
+
+策略 \(\pi\) 的优势函数定义为
+
+
+
+\[
+A^\pi(s,a):=Q^\pi(s,a)-V^\pi(s).
+\]
+
+
+
+注意，对于最优策略 \(\pi^\star\)，对所有 \((s,a)\) 有
+
+
+
+\[
+A^{\pi^\star}(s,a)=Q^{\pi^\star}(s,a)-V^{\pi^\star}(s)\le0.
+\]
+
+
+
+回忆公式 (1.9) 中的折扣状态—动作访问分布 \(d_\mu^\pi\)。（等价地，\(d_\mu^\pi\) 是由归一化折扣占用测度定义在 \(S\times\mathcal A\) 上的分布。）我们将反复使用如下基本恒等式：对任意函数 \(f:S\times\mathcal A\to\mathbb R\)，
+
+
+
+\[
+\mathbb E\left[\sum_{t=0}^{\infty}\gamma^t f(s_t,a_t)\ \middle|\ \pi,s_0\sim\mu\right]
+=\frac1{1-\gamma}\mathbb E_{(s,a)\sim d_\mu^\pi}[f(s,a)]. \tag{1.12}
+\]
+
+
+
+这直接由 \(d_\mu^\pi\) 的定义得到。
+
+
+\begin{bookobject}{Lemma}{1.16}{引理 1.16（性能差异引理）}
+对所有策略 \(\pi,\pi'\) 以及状态上的分布 \(\mu\)，
+
+
+
+
+\[
+V^\pi(\mu)-V^{\pi'}(\mu)=\frac1{1-\gamma}\mathbb E_{(s,a)\sim d_\mu^\pi}[A^{\pi'}(s,a)].
+\]
+\end{bookobject}
+
+\begin{referencebox}[从性能差异引理到策略梯度方法]
+该引理把全局性能差写成新策略占用分布下的旧策略 advantage 平均，是策略优化的基本换元工具。policy gradient \cite{williams1992reinforce} 用局部参数导数加权 advantage；actor--critic 以 critic 估计该权重；GAE \cite{c01schulman2015gae} 用多步 TD 残差在偏差与方差之间折中；PPO \cite{c01schulman2017ppo} 则以截断概率比限制单次策略更新。这里的精确恒等式本身不包含近似、采样或信赖域保证，后续算法必须分别控制 advantage 估计误差与分布变化。
+\end{referencebox}
+
+证明。 我们先证明固定起始状态 \(s_0=s\) 时的恒等式，然后对 \(s\sim\mu\) 取平均。固定 \(s_0=s\)，令 \(\tau=(s_0,a_0,s_1,a_1,\ldots)\) 表示遵循 \(\pi\) 生成的（无限）轨迹。接下来使用望远镜分解。由于 \(V^{\pi'}\) 有界且 \(\gamma\in[0,1)\)，几乎必然有
+
+
+
+\[
+\sum_{t=0}^{\infty}\gamma^t\bigl(\gamma V^{\pi'}(s_{t+1})-V^{\pi'}(s_t)\bigr)=-V^{\pi'}(s_0).
+\]
+
+
+
+因此，
+
+
+
+\[
+\begin{aligned}
+V^\pi(s)-V^{\pi'}(s)
+&=\mathbb E_{\tau\sim\Pr^\pi(\cdot\mid s_0=s)}\left[\sum_{t=0}^{\infty}\gamma^t\bigl(r(s_t,a_t)-V^{\pi'}(s_t)\bigr)\right]\\
+&=\mathbb E_{\tau\sim\Pr^\pi(\cdot\mid s_0=s)}\left[\sum_{t=0}^{\infty}\gamma^t\bigl(r(s_t,a_t)+\gamma V^{\pi'}(s_{t+1})-V^{\pi'}(s_t)\bigr)\right]\\
+&=\mathbb E_{\tau\sim\Pr^\pi(\cdot\mid s_0=s)}\left[\sum_{t=0}^{\infty}\gamma^t\bigl(r(s_t,a_t)+\gamma\mathbb E[V^{\pi'}(s_{t+1})\mid s_t,a_t]-V^{\pi'}(s_t)\bigr)\right]\\
+&=\mathbb E_{\tau\sim\Pr^\pi(\cdot\mid s_0=s)}\left[\sum_{t=0}^{\infty}\gamma^t\bigl(Q^{\pi'}(s_t,a_t)-V^{\pi'}(s_t)\bigr)\right]\\
+&=\mathbb E_{\tau\sim\Pr^\pi(\cdot\mid s_0=s)}\left[\sum_{t=0}^{\infty}\gamma^t A^{\pi'}(s_t,a_t)\right].
+\end{aligned}
+\]
+
+
+
+对 \(f=A^{\pi'}\) 应用 (1.12)，并对 \(s_0=s\sim\mu\) 取平均，即得所述结果。
+
+
+
+
+
+
+
+\subsection{文献说明与进一步阅读}
+
+关于动态规划和 MDP 的综合处理，我们推荐读者参考 Puterman [1994]；该书还深入讨论了对偶 LP 形式，并给出了命题 1.15 的证明。
+
+
+关于规划的计算复杂度，Ye [2011] 对各种方法作了出色总结。值得注意的是，Ye [2011] 证明：当折扣率固定时，策略迭代是强多项式时间算法。\footnote{表 1.1 中给出的强多项式运行时间与 Ye [2011] 中的表述略有不同，因为这里假设每次策略迭代的成本为 $O(|S|^3+|S|^2|A|)$，其主导成本来自求解线性方程组。}
+
+
+Mansour and Singh [1999] 证明，策略迭代的迭代次数大致被 \(|A|^{|S|}/|S|\) 所界定（改进了平凡的 \(|A|^{|S|}\) 界）。对于一般的强多项式算法（与 \(\gamma\) 无关），Ye [2005] 提出的 CIPA 算法是一种内点方法，达到了表 1.1 中所声称的运行时间。
+
+
+误差放大界（引理 1.11）归功于 Singh and Yee [1994]。
+
+
+性能差异引理（引理 1.16）由 Kakade and Langford [2002]、Kakade [2003] 明确陈述并使用；不过，这一基于优势函数望远镜展开的结果，在若干更早工作的分析中已经隐含出现。
+
+
+第 1 章结束。
+
+
+\section*{讲义新增参考文献}
+\begin{thebibliography}{99}
+\bibitem{auer2002ucb} P. Auer, N. Cesa-Bianchi, and P. Fischer. Finite-time Analysis of the Multiarmed Bandit Problem. \emph{Machine Learning}, 2002.
+\bibitem{kocsis2006uct} L. Kocsis and C. Szepesvári. Bandit Based Monte-Carlo Planning. \emph{ECML}, 2006.
+\bibitem{c01watkins1992qlearning} C. J. C. H. Watkins and P. Dayan. Q-learning. \emph{Machine Learning}, 1992.
+\bibitem{williams1992reinforce} R. J. Williams. Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning. \emph{Machine Learning}, 1992.
+\bibitem{c01konda2000actor} V. R. Konda and J. N. Tsitsiklis. Actor-Critic Algorithms. \emph{NeurIPS}, 2000.
+\bibitem{c01schulman2015gae} J. Schulman, P. Moritz, S. Levine, M. Jordan, and P. Abbeel. High-Dimensional Continuous Control Using Generalized Advantage Estimation. \emph{ICLR}, 2016.
+\bibitem{c01schulman2017ppo} J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov. Proximal Policy Optimization Algorithms. arXiv:1707.06347, 2017.
+\end{thebibliography}
+
+\end{document}

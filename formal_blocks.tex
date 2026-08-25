@@ -1,0 +1,63 @@
+% 正式数学对象的统一样式。类型和编号参数同时供排版与审计使用。
+\tcbset{
+  book object/.style={
+    enhanced jigsaw,
+    breakable,
+    enforce breakable,
+    boxrule=.45pt,
+    leftrule=2.2pt,
+    arc=1mm,
+    outer arc=1mm,
+    coltitle=black,
+    fonttitle=\bfseries,
+    titlerule=0pt,
+    toptitle=2pt,
+    bottomtitle=2pt,
+    top=3pt,
+    bottom=3pt,
+    left=5pt,
+    right=5pt,
+    before skip=5pt plus 1pt minus 1pt,
+    after skip=5pt plus 1pt minus 1pt,
+    pad at break*=1mm
+  },
+  book object/Theorem/.style={
+    colframe=blue!65!black,
+    colback=blue!2,
+    colbacktitle=blue!9
+  },
+  book object/Corollary/.style={book object/Theorem},
+  book object/Lemma/.style={
+    colframe=teal!65!black,
+    colback=teal!2,
+    colbacktitle=teal!9
+  },
+  book object/Proposition/.style={book object/Lemma},
+  book object/Definition/.style={
+    colframe=violet!65!black,
+    colback=violet!2,
+    colbacktitle=violet!9
+  },
+  book object/Assumption/.style={book object/Definition},
+  book object/Algorithm/.style={
+    colframe=green!50!black,
+    colback=green!2,
+    colbacktitle=green!9
+  },
+  book object/Example/.style={
+    colframe=orange!70!black,
+    colback=orange!2,
+    colbacktitle=orange!10
+  },
+  book object/Fact/.style={book object/Example},
+  book object/Claim/.style={book object/Example}
+}
+
+% #1 为可选局部 tcolorbox 配置；#2 为英文类型；#3 为对象编号；#4 为显示标题。
+\newtcolorbox{bookobject}[4][]{
+  book object,
+  book object/#2,
+  title={#4},
+  title after break={#4（续）},
+  #1
+}

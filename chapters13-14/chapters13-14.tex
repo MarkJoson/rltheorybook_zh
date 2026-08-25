@@ -1,0 +1,1159 @@
+% Compile with: xelatex chapters13-14.tex
+\documentclass[9pt,a4paper]{extarticle}
+\usepackage[UTF8]{ctex}
+\setmainfont{DejaVu Serif}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage{booktabs,longtable,array}
+\usepackage{xcolor,hyperref,tcolorbox,enumitem,float}
+\tcbuselibrary{breakable,skins}
+\hypersetup{colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black}
+\setlist{nosep,leftmargin=2em}
+\linespread{1}\selectfont
+\setlength{\parskip}{0.35em plus 0.1em minus 0.1em}
+\setlength{\parindent}{2em}
+\newtcolorbox{explanationbox}[1][]{breakable,colback=yellow!5,colframe=orange!65!black,title={【讲义讲解】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{annotationbox}[2][]{breakable,colback=blue!3,colframe=blue!55!black,title={【#2】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{referencebox}[1][]{breakable,colback=green!3,colframe=green!45!black,title={【参考说明】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newcommand{\SourceAnchor}[1]{\hypertarget{#1}{}}
+\input{formal_blocks.tex}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Prb}{\mathbb P}
+\newcommand{\KL}{\operatorname{KL}}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\argmax}{\operatorname*{arg\,max}}
+\newcommand{\argmin}{\operatorname*{arg\,min}}
+\newcommand{\Entropy}{\operatorname{Entropy}}
+\newcommand{\BibLink}[2]{\hyperlink{cite.#1}{#2}}
+
+\begin{document}
+\SourceAnchor{src-part04-title}
+\ifdefined\RLBookMaster\else
+\title{第四部分：专题\\第 13--14 章中文讲义}
+\author{}
+\date{}
+\maketitle
+\input{copyright_notice.tex}
+\tableofcontents
+\fi
+
+\setcounter{section}{12}
+\SourceAnchor{src-c13-chapter}
+\section{模仿学习}
+
+模仿学习与强化学习的区别在于，学习者无法访问真实奖励（或代价）函数，只能观察专家示范。通常假设专家策略近似优化了某个潜在奖励或代价；学习目标是利用示范得到与专家表现相当的策略。本章讨论三种设置：纯离线设置只提供预先收集的专家示范，不能再与真实环境交互；混合设置同时提供专家示范和环境交互能力，例如已知真实转移；交互式设置则允许在训练中查询专家，并且可以访问底层奖励或代价。
+
+\subsection{设置}
+\SourceAnchor{src-c13-setting}
+考虑有限时域 MDP
+\[
+ M=(\mathcal S,\mathcal A,r,\mu,P,H),
+\]
+其中奖励函数 $r$ 对学习者未知。专家是闭环策略 $\pi^\star:\mathcal S\to\Delta(\mathcal A)$。为简化分析，假设 $\pi^\star$ 是原 MDP 关于真实奖励 $r$ 的最优策略。目标是学习 $\widehat\pi:\mathcal S\to\Delta(\mathcal A)$，使 $V^{\widehat\pi}$ 接近 $V^\star$。记 $d^\pi$ 为策略 $\pi$ 在该 MDP 中诱导的状态--动作访问分布。预先收集的专家数据为
+\[
+ \mathcal D^\star=\{(s_i^\star,a_i^\star)\}_{i=1}^{M},
+ \qquad (s_i^\star,a_i^\star)\sim d^{\pi^\star}.
+\]
+
+\subsection{离线模仿学习：行为克隆}
+\SourceAnchor{src-c13-bc}
+给定策略类 $\Pi=\{\pi:\mathcal S\to\Delta(\mathcal A)\}$，考虑可实现假设。
+
+\SourceAnchor{src-c13-assump1301}
+\begin{bookobject}{Assumption}{13.1}{假设 13.1（可实现性）}
+策略类足够丰富，即 $\pi^\star\in\Pi$。
+
+为简化分析，令 $\Pi$ 为离散集合；样本复杂度仅通过 $\ln|\Pi|$ 依赖其规模。行为克隆只使用 $\mathcal D^\star$，通过监督学习中的最大似然估计求策略：
+\end{bookobject}
+
+\SourceAnchor{src-c13-eq1301}
+\begin{equation}
+ \widehat\pi\in\argmax_{\pi\in\Pi}
+ \sum_{i=1}^{M}\ln\pi(a_i^\star\mid s_i^\star).
+ \tag{13.1}
+\end{equation}
+也就是说，在 $\Pi$ 中选择对训练数据赋予最大似然的策略。由于这是向最大似然估计的约化，可以直接使用经典 MLE 分析。
+
+\SourceAnchor{src-c13-thm1302}
+\begin{bookobject}{Theorem}{13.2}{定理 13.2（MLE 保证）}
+对式 (13.1) 的最大似然估计，以至少 $1-\delta$ 的概率有
+\[
+ \E_{s\sim d^{\pi^\star}}
+ \bigl\|\widehat\pi(\cdot\mid s)-\pi^\star(\cdot\mid s)\bigr\|_{\mathrm{tv}}^2
+ \le \frac{2\ln(|\Pi|/\delta)}{M}.
+\]
+\end{bookobject}
+该保证的详细证明见 Agarwal 等（2020b）的附录 E、定理 21；原文在此处不另给证明。
+
+这个平均散度只控制 $d^{\pi^\star}$ 支撑上的误差；在专家从不访问的状态上，并不保证 $\widehat\pi$ 接近 $\pi^\star$。策略执行时访问分布却是 $d^{\widehat\pi}$，因此会出现误差复合。
+
+\SourceAnchor{src-c13-thm1303}
+\begin{bookobject}{Theorem}{13.3}{定理 13.3（行为克隆的样本复杂度）}
+以至少 $1-\delta$ 的概率，行为克隆返回的 $\widehat\pi$ 满足
+\[
+ V^\star-V^{\widehat\pi}
+ \le \frac{3}{(1-\gamma)^2}
+ \sqrt{\frac{\ln(|\Pi|/\delta)}{M}}.
+\]
+\end{bookobject}
+
+\textbf{证明。}由性能差异引理以及
+$\E_{a\sim\pi(\cdot\mid s)}A^\pi(s,a)=0$，
+\begin{align*}
+ (1-\gamma)(V^\star-V^{\widehat\pi})
+ &=\E_{s\sim d^{\pi^\star}}
+   \E_{a\sim\pi^\star(\cdot\mid s)}A^{\widehat\pi}(s,a)\\
+ &=\E_{s\sim d^{\pi^\star}}
+   \left(\E_{a\sim\pi^\star}A^{\widehat\pi}(s,a)
+   -\E_{a\sim\widehat\pi}A^{\widehat\pi}(s,a)\right)\\
+ &\le \frac1{1-\gamma}\E_{s\sim d^{\pi^\star}}
+   \|\pi^\star(\cdot\mid s)-\widehat\pi(\cdot\mid s)\|_1\\
+ &\le \frac1{1-\gamma}
+ \sqrt{\E_{s\sim d^{\pi^\star}}
+ \|\pi^\star(\cdot\mid s)-\widehat\pi(\cdot\mid s)\|_1^2}\\
+ &=\frac1{1-\gamma}
+ \sqrt{4\E_{s\sim d^{\pi^\star}}
+ \|\pi^\star(\cdot\mid s)-\widehat\pi(\cdot\mid s)\|_{\mathrm{tv}}^2}.
+\end{align*}
+这里使用了 $\sup_{s,a,\pi}|A^\pi(s,a)|\le(1-\gamma)^{-1}$ 以及 $(\E X)^2\le\E X^2$。代入定理 13.2 并整理即得结论。\(\square\)
+
+行为克隆从监督误差得到的有效时域 $(1-\gamma)^{-1}$ 的二次依赖在最坏情况下不可避免。这就是分布偏移：训练分布是 $d^{\pi^\star}$，执行时的预测状态却来自 $d^{\widehat\pi}$。
+
+\begin{annotationbox}[为何局部分类误差会多付一个时域因子]{直观理解}
+行为克隆在某一步犯错后会进入专家数据中罕见甚至不存在的状态，后续预测误差因而不再受训练保证控制。一次动作误差不仅损失当期奖励，还会改变余下轨迹的状态分布；把“每步分类误差”和“错误持续影响的剩余时长”相乘，就得到最坏情况下的二次有效时域依赖。这是 Why/Pitfall 信息，而不是把定理重新表述一遍。
+\end{annotationbox}
+
+\subsection{混合设置：统计收益与算法}
+\SourceAnchor{src-c13-hybrid}
+现在假设转移核 $P$ 已知而奖励仍未知。已知转移的关键收益是：对任意候选策略 $\pi$，原则上可以得到 $d^\pi$，从而检验候选访问分布离专家经验分布有多远，并利用规划把策略推向专家访问分布。这里给出统计有效但计算上不可行的分布匹配--Scheff\'{e} 竞赛（DM-ST），以说明混合设置在信息论上可把二次时域依赖降为线性依赖。
+
+仍采用满足假设 13.1 的有限策略类 $\Pi$。对 $\pi\ne\pi'$ 定义见证函数
+\[
+ f_{\pi,\pi'}\in\argmax_{\|f\|_\infty\le1}
+ \left[\E_{d^\pi}f(s,a)-\E_{d^{\pi'}}f(s,a)\right],
+ \qquad
+ \mathcal F=\{f_{\pi,\pi'}:\pi,\pi'\in\Pi,\ \pi\ne\pi'\}.
+\]
+于是 $|\mathcal F|\le|\Pi|^2$。DM-ST 选择
+\[
+ \widehat\pi\in\argmin_{\pi\in\Pi}\max_{f\in\mathcal F}
+ \left[\E_{d^\pi}f(s,a)-\frac1M\sum_{i=1}^{M}f(s_i^\star,a_i^\star)\right].
+\]
+
+\SourceAnchor{src-c13-thm1304}
+\begin{bookobject}{Theorem}{13.4}{定理 13.4（DM-ST 的样本复杂度）}
+以至少 $1-\delta$ 的概率，DM-ST 找到 $\widehat\pi$，使
+\[
+ V^\star-V^{\widehat\pi}
+ \le \frac4{1-\gamma}
+ \sqrt{\frac{2\ln|\Pi|+\ln(1/\delta)}{M}}.
+\]
+\end{bookobject}
+
+\textbf{证明。}对任意 $\pi\in\Pi$，见证函数集合包含实现总变差对偶的方向，因此
+\[
+ \max_{f\in\mathcal F}\bigl[\E_{d^\pi}f-\E_{d^\star}f\bigr]
+ =\max_{\|f\|_\infty\le1}\bigl[\E_{d^\pi}f-\E_{d^\star}f\bigr]
+ =\|d^\pi-d^\star\|_1,
+\]
+其中 $d^\star=d^{\pi^\star}$。由 Hoeffding 不等式和对 $\mathcal F$ 的并合界，以至少 $1-\delta$ 的概率对所有 $f\in\mathcal F$ 同时有
+\[
+ \left|\frac1M\sum_{i=1}^{M}f(s_i^\star,a_i^\star)-\E_{d^\star}f\right|
+ \le2\sqrt{\frac{\ln(|\mathcal F|/\delta)}M}
+ =:\varepsilon_{\rm stat}.
+\]
+令
+\begin{align*}
+ \widehat f&\in\argmax_{f\in\mathcal F}
+   [\E_{d^{\widehat\pi}}f-\E_{d^\star}f],\\
+ \widetilde f&\in\argmax_{f\in\mathcal F}
+   \left[\E_{d^{\widehat\pi}}f-\frac1M\sum_i f(s_i^\star,a_i^\star)\right].
+\end{align*}
+则由 $\widetilde f$ 的最优性、$\widehat\pi$ 的最小化性质和 $\pi^\star\in\Pi$，
+\begin{align*}
+ \|d^{\widehat\pi}-d^\star\|_1
+ &\le \E_{d^{\widehat\pi}}\widehat f-\frac1M\sum_i\widehat f_i+\varepsilon_{\rm stat}\\
+ &\le \E_{d^{\widehat\pi}}\widetilde f-\frac1M\sum_i\widetilde f_i+\varepsilon_{\rm stat}\\
+ &\le \E_{d^\star}\widetilde f-\frac1M\sum_i\widetilde f_i+\varepsilon_{\rm stat}\\
+ &\le2\varepsilon_{\rm stat}.
+\end{align*}
+又因
+\[
+ |V^{\widehat\pi}-V^\star|
+ =\frac1{1-\gamma}|\E_{d^{\widehat\pi}}r-\E_{d^\star}r|
+ \le\frac{\sup_{s,a}|r(s,a)|}{1-\gamma}
+ \|d^{\widehat\pi}-d^\star\|_1,
+\]
+代入 $|\mathcal F|\le|\Pi|^2$ 即得。\(\square\)
+
+已知转移使算法能直接比较完整访问分布，所以误差只乘一次 $(1-\gamma)^{-1}$；这正是相对行为克隆的统计收益。
+
+\subsubsection{不可实现设置的扩展}
+前面使用了 $\pi^\star\in\Pi$。若 $\pi^\star\notin\Pi$，仍可原样运行 DM-ST。
+
+\SourceAnchor{src-c13-thm1305}
+\begin{bookobject}{Theorem}{13.5}{定理 13.5（DM-ST 的不可实现保证）}
+假设 $\Pi$ 有限但 $\pi^\star\notin\Pi$。以至少 $1-\delta$ 的概率，DM-ST 学得的 $\widehat\pi$ 满足
+\[
+ V^\star-V^{\widehat\pi}
+ \le\frac1{1-\gamma}\|d^\star-d^{\widehat\pi}\|_1
+ \le\frac3{1-\gamma}\min_{\pi\in\Pi}\|d^\pi-d^\star\|_1
+ +O\!\left(\frac1{1-\gamma}
+ \sqrt{\frac{\ln|\Pi|+\ln(1/\delta)}M}\right).
+\]
+\end{bookobject}
+
+\textbf{证明。}令
+$\widetilde\pi\in\argmin_{\pi\in\Pi}\|d^\pi-d^\star\|_1$，并定义
+\begin{align*}
+ f_e&\in\argmax_{f\in\mathcal F}
+ [\E_{d^{\widehat\pi}}f-\E_{d^{\widetilde\pi}}f],\\
+ f&\in\argmax_{g\in\mathcal F}
+ \left[\E_{d^{\widehat\pi}}g-\frac1M\sum_i g(s_i^\star,a_i^\star)\right],\\
+ f'&\in\argmax_{g\in\mathcal F}
+ \left[\E_{d^{\widetilde\pi}}g-\frac1M\sum_i g(s_i^\star,a_i^\star)\right].
+\end{align*}
+从三角不等式出发，并依次使用 $f$ 的定义、$\widehat\pi$ 的最小化性质以及对 $\mathcal F$ 的一致 Hoeffding 界，得到
+\begin{align*}
+ \|d^{\widehat\pi}-d^\star\|_1
+ &\le \|d^{\widehat\pi}-d^{\widetilde\pi}\|_1
+      +\|d^{\widetilde\pi}-d^\star\|_1\\
+ &\le \E_{d^{\widetilde\pi}}f'-\frac1M\sum_i f'_i
+ +2\sqrt{\frac{\ln(|\mathcal F|/\delta)}M}
+ +2\|d^{\widetilde\pi}-d^\star\|_1\\
+ &\le 3\|d^{\widetilde\pi}-d^\star\|_1
+ +4\sqrt{\frac{\ln(|\mathcal F|/\delta)}M}.
+\end{align*}
+最后用访问分布与价值之差的关系并代入 $|\mathcal F|\le|\Pi|^2$。\(\square\)
+
+不可实现情形多出的模型类误差为
+$\min_{\pi\in\Pi}\|d^\pi-d^\star\|_1$，其前面的常数 $3$ 对 Scheff\'{e} 估计器一般不可避免；时域依赖仍然只是线性的。
+
+\begin{annotationbox}[DM-ST 为何计算困难却有理论价值]{前后联系}
+DM-ST 假定可以为每个候选策略获得 $d^\pi$，还要在策略对诱导的见证函数集合上做极大化；大规模 MDP 中这通常不可计算。它的作用是把“已知转移究竟能否改善专家样本复杂度”这一信息论问题与具体工程算法分开：定理证明答案是肯定的，后续 MaxEnt-IRL 再提供可用规划器实现的替代路线。
+\end{annotationbox}
+
+\subsection{最大熵逆强化学习}
+\SourceAnchor{src-c13-maxent}
+仍给定专家状态--动作数据
+$\mathcal D^\star=\{(s_i^\star,a_i^\star)\}_{i=1}^{N}$，但现在可以访问底层 MDP 的转移，因此一旦给出代价函数便能够规划。给定特征映射
+$\phi:\mathcal S\times\mathcal A\to\mathbb R^d$，假设真实代价为
+\[
+ c^\star(s,a)=(\theta^\star)^\top\phi(s,a),
+ \qquad \|\theta^\star\|_2\le1,
+\]
+其中 $\theta^\star$ 未知。目标是求策略 $\pi$，使
+$\E_{d^\pi}(\theta^\star)^\top\phi$ 接近
+$\E_{d^{\pi^\star}}(\theta^\star)^\top\phi$。本节采用有限时域 MDP，记 $\rho_\pi(\tau)$ 为 $\pi$ 诱导的轨迹分布，$d^\pi$ 为平均状态--动作分布。
+
+\subsubsection{MaxEnt-IRL 的形式与最大熵原理}
+MaxEnt-IRL 在匹配专家特征矩的约束下最大化轨迹分布熵：
+\[
+ \max_\pi -\sum_\tau\rho_\pi(\tau)\ln\rho_\pi(\tau),
+ \qquad
+ \text{s.t.}\quad
+ \E_{d^\pi}\phi(s,a)=\frac1N\sum_{i=1}^{N}\phi(s_i^\star,a_i^\star).
+\]
+右端是 $\E_{d^{\pi^\star}}\phi(s,a)$ 的无偏估计。所有满足精确矩匹配的策略在真实线性代价下都与专家有相同表现；最大熵目标从这些可行策略中选择唯一的、最不额外假设的解。
+
+由 Markov 性，轨迹熵中与策略有关的部分可写为条件动作熵：
+\[
+ \argmax_\pi-\sum_\tau\rho_\pi(\tau)\ln\rho_\pi(\tau)
+ =\argmax_\pi-\E_{(s,a)\sim d^\pi}\ln\pi(a\mid s).
+\]
+因而问题等价为
+\SourceAnchor{src-c13-eq1302}
+\begin{equation}
+ \min_\pi\ \E_{d^\pi}\ln\pi(a\mid s),
+ \tag{13.2}
+\end{equation}
+\SourceAnchor{src-c13-eq1303}
+\begin{equation}
+ \text{s.t.}\quad
+ \E_{d^\pi}\phi(s,a)=\frac1N\sum_{i=1}^{N}\phi(s_i^\star,a_i^\star).
+ \tag{13.3}
+\end{equation}
+
+\subsubsection{算法}
+为解释目标，先用总体矩 $\E_{d^{\pi^\star}}\phi$ 代替经验矩；两者的差可以用标准浓缩不等式控制。引入 Lagrange 乘子后，式 (13.2)--(13.3) 写成
+\[
+ \min_\pi\left\{
+ \E_{d^\pi}\ln\pi(a\mid s)
+ +\max_\theta\bigl[
+ \E_{d^\pi}\theta^\top\phi(s,a)
+ -\E_{d^{\pi^\star}}\theta^\top\phi(s,a)
+ \bigr]\right\}.
+\]
+它是在轨迹负熵正则化下最小化 $d^\pi$ 与 $d^{\pi^\star}$ 的最大均值差异。利用极小极大定理交换次序，得到
+\[
+ \max_\theta\min_\pi
+ \left[
+ \E_{d^\pi}\theta^\top\phi-
+ \E_{d^{\pi^\star}}\theta^\top\phi+
+ \E_{d^\pi}\ln\pi(a\mid s)
+ \right].
+\]
+给定 $\theta$ 时，对 $\pi$ 做最佳响应规划：
+\SourceAnchor{src-c13-eq1304}
+\begin{equation}
+ \argmin_\pi\left[
+ \E_{d^\pi}\theta^\top\phi(s,a)+
+ \E_{d^\pi}\ln\pi(a\mid s)
+ \right].
+ \tag{13.4}
+\end{equation}
+给定 $\pi$ 时，$\theta$ 的梯度是特征期望之差，故更新为
+\SourceAnchor{src-c13-eq1305}
+\begin{equation}
+ \theta\leftarrow\theta+eta
+ \left(\E_{d^\pi}\phi(s,a)-\E_{d^{\pi^\star}}\phi(s,a)\right).
+ \tag{13.5}
+\end{equation}
+
+\SourceAnchor{src-c13-alg10}
+\begin{bookobject}{Algorithm}{10}{算法 10：MaxEnt-IRL}
+\textbf{输入：}专家数据 $\mathcal D^\star=\{(s_i^\star,a_i^\star)\}_{i=1}^{M}$，MDP $M$，参数 $\beta,\eta,N$。\\
+\textbf{1.} 初始化 $\theta_0$，使 $\|\theta_0\|_2\le1$。\\
+\textbf{2.} 对 $t=1,2,\ldots$ 重复：\\
+\textbf{3.} 以代价 $\theta_t^\top\phi(s,a)$ 做熵正则规划，
+\[
+ \pi_t\in\argmin_\pi\E_{d^\pi}
+ \bigl[\theta_t^\top\phi(s,a)+\beta\ln\pi(a\mid s)\bigr].
+\]
+\textbf{4.} 在 $M$ 中执行 $\pi_t$，抽取
+$\{(s_i,a_i)\}_{i=1}^{N}\sim d^{\pi_t}$。\\
+\textbf{5.} 做随机梯度更新
+\[
+ \theta_{t+1}=\theta_t+\eta\left[
+ \frac1N\sum_{i=1}^{N}\phi(s_i,a_i)
+ -\frac1M\sum_{i=1}^{M}\phi(s_i^\star,a_i^\star)
+ \right].
+\]
+\textbf{6.} 结束本轮并继续循环。
+\end{bookobject}
+
+
+\begin{annotationbox}[交替更新分别在解决什么问题]{实现说明}
+策略步把当前 $\theta_t$ 当作代价参数，通过熵正则规划产生能“挑战”该代价的访问分布；参数步比较当前策略与专家的经验特征矩，并沿着最能区分两者的方向更新 $\theta$。实现时必须区分 $N$ 个当前策略样本和 $M$ 个固定专家样本，不能把两个经验均值错误地共用同一分母。
+\end{annotationbox}
+
+\subsubsection{最大熵 RL：实现式 (13.4) 的规划预言机}
+令 $c(s,a)=\theta^\top\phi(s,a)$。需要求解
+\[
+ \argmin_\pi\E_{d^\pi}[c(s,a)+\ln\pi(a\mid s)].
+\]
+这不仅用于模仿学习，也广泛出现于最大熵 RL和“RL 即概率推断”的框架。
+
+从最后时刻 $H-1$ 开始。任意 $\pi$ 满足
+\[
+ Q_{H-1}^\pi(s,a)=c(s,a)+\ln\pi(a\mid s),
+ \quad
+ V_{H-1}^\pi(s)=\sum_a\pi(a\mid s)
+ [c(s,a)+\ln\pi(a\mid s)].
+\]
+于是
+\SourceAnchor{src-c13-eq1306}
+\begin{equation}
+ V_{H-1}^\star(s)=
+ \min_{\rho\in\Delta(\mathcal A)}
+ \sum_a\bigl[\rho(a)c(s,a)+\rho(a)\ln\rho(a)\bigr].
+ \tag{13.6}
+\end{equation}
+对 $\rho$ 求导、令其为零并归一化，得到
+\[
+ \pi_{H-1}^\star(a\mid s)\propto e^{-c(s,a)},
+ \qquad
+ V_{H-1}^\star(s)=-\ln\sum_a e^{-c(s,a)}.
+\]
+这里用 softmin 代替了普通最小值，因为目标是最小化代价。
+
+若已知 $V_{h+1}^\star$，定义
+\[
+ Q_h^\star(s,a)=c(s,a)+
+ \E_{s'\sim P(\cdot\mid s,a)}V_{h+1}^\star(s').
+\]
+则相同计算给出
+\SourceAnchor{src-c13-eq1307}
+\begin{equation}
+ \pi_h^\star(a\mid s)\propto\exp[-Q_h^\star(s,a)],
+ \tag{13.7}
+\end{equation}
+以及
+\[
+ V_h^\star(s)=-\ln\sum_a\exp[-Q_h^\star(s,a)].
+\]
+从 $h=H-1$ 反向递推到 $0$ 即得到全部最优策略。这一软价值迭代可概括为
+\[
+ Q_{H-1}^\star=c,\qquad
+ \pi_h^\star(a\mid s)\propto e^{-Q_h^\star(s,a)},\qquad
+ V_h^\star(s)=-\ln\sum_a e^{-Q_h^\star(s,a)}.
+\]
+
+\begin{annotationbox}[softmin 的数学来源与边界]{公式解读}
+softmin 不是启发式平滑，而是负熵正则化单纯形优化的精确共轭：最优分布是 Gibbs 分布，最优值是负对数配分函数。若把熵项乘以温度 $\beta>0$，策略变为 $\pi(a\mid s)\propto e^{-Q(s,a)/\beta}$；当 $\beta\downarrow0$ 时才退化为普通硬最小化。忽略温度会同时改变策略尺度和价值中的对数和指数项。
+\end{annotationbox}
+
+\subsection{交互式模仿学习：AggreVaTe 及其统计收益}
+\SourceAnchor{src-c13-aggrevate}
+交互式设置允许训练时随时查询专家，并可访问真实奖励。令离散策略类 $\Pi$ 可实现，$\Delta(\Pi)$ 是其凸包。用 $\rho\in\mathbb R^{|\Pi|}$ 表示混合策略：$\rho[i]\ge0$、$\|\rho\|_1=1$，对应策略记为 $\pi_\rho$，$\pi_i$ 表示 $\Pi$ 中第 $i$ 个策略。
+
+AggreVaTe 假设在状态 $s$ 查询专家后可得到整个优势向量
+$A^\star(s,a)$（$a\in\mathcal A$）。\footnote{严格地说，一次查询不能直接得到所有动作的 $A^\star(s,a)$。可以使用重要性加权，通过一次专家 rollout 得到所有动作优势的无偏估计。为简化分析，正文假设在 $s$ 的一次专家查询返回整个向量 $A^\star(s,\cdot)\in\mathbb R^{|\mathcal A|}$。}
+
+\SourceAnchor{src-c13-alg11}
+\begin{bookobject}{Algorithm}{11}{算法 11：AggreVaTe}
+\textbf{输入：}可交互专家，正则化参数 $\lambda$。\\
+\textbf{1.} 初始化 $\rho_0$ 为均匀分布。\\
+\textbf{2.} 对 $t=0,1,2,\ldots$ 重复：\\
+\textbf{3.} 采样 $s_t\sim d^{\pi_{\rho_t}}$。\\
+\textbf{4.} 查询专家并取得所有 $a\in\mathcal A$ 的 $A^\star(s_t,a)$。\\
+\textbf{5.} 更新
+\[
+ \rho_{t+1}=\argmax_{\rho\in\Delta(|\Pi|)}
+ \left\{
+ \sum_{j=0}^{t}\sum_{i=1}^{|\Pi|}\rho[i]
+ \E_{a\sim\pi_i(\cdot\mid s_j)}A^\star(s_j,a)
+ -\lambda\sum_{i=1}^{|\Pi|}\rho[i]\ln\rho[i]
+ \right\}.
+\]
+\textbf{6.} 结束本轮并继续循环。
+\end{bookobject}
+
+
+定义线性收益
+\[
+ \ell_t(\rho)=\sum_{i=1}^{|\Pi|}\rho[i]
+ \E_{a\sim\pi_i(\cdot\mid s_t)}A^\star(s_t,a).
+\]
+算法本质上是在熵正则下运行跟随正则化领导者（FTRL）：
+\[
+ \rho_{t+1}=\argmax_{\rho\in\Delta(|\Pi|)}
+ \left[\sum_{j=0}^{t}\ell_j(\rho)+\lambda\operatorname{Entropy}(\rho)\right].
+\]
+若 $c=\sup_{s,a}|A^\star(s,a)|$，则熵正则 FTRL 对线性收益给出确定性遗憾界
+\SourceAnchor{src-c13-eq1308}
+\begin{equation}
+ \max_\rho\sum_{t=0}^{T-1}\ell_t(\rho)
+ -\sum_{t=0}^{T-1}\ell_t(\rho_t)
+ \le c\sqrt{\ln(|\Pi|)T}.
+ \tag{13.8}
+\end{equation}
+
+\SourceAnchor{src-c13-thm1306}
+\begin{bookobject}{Theorem}{13.6}{定理 13.6（AggreVaTe 的样本复杂度）}
+令 $c=\sup_{s,a}|A^\star(s,a)|$，并定义
+\[
+ \varepsilon_\Pi:=\max_{\rho\in\Delta(|\Pi|)}
+ \frac1M\sum_{t=0}^{M-1}\ell_t(\rho),
+ \qquad
+ \varepsilon_{\rm stat}:=
+ \sqrt{\frac{\ln(|\Pi|)/\delta}{M}}
+ +2\sqrt{\frac{\ln(1/\delta)}M}.
+\]
+以至少 $1-\delta$ 的概率，经过 $M$ 轮（即 $M$ 次专家预言机调用）后，AggreVaTe 找到策略 $\widehat\pi$，使
+\[
+ V^\star-V^{\widehat\pi}
+ \le\frac{c}{1-\gamma}\varepsilon_{\rm stat}
+ -\frac1{1-\gamma}\varepsilon_\Pi.
+\]
+\end{bookobject}
+
+\textbf{证明。}定义条件期望收益
+\[
+ \widetilde\ell_t(\rho_t)=
+ \E_{s\sim d^{\pi_{\rho_t}}}
+ \sum_{i=1}^{|\Pi|}\rho_t[i]
+ \E_{a\sim\pi_i(\cdot\mid s)}A^\star(s,a).
+\]
+以截至第 $t-1$ 轮的历史为条件，有
+$\E_t[\ell_t(\rho_t)]=\widetilde\ell_t(\rho_t)$，且
+$|\ell_t(\rho)|\le c$。由 Hoeffding--Azuma 不等式，以至少 $1-\delta$ 的概率
+\[
+ \frac1M\sum_{t=0}^{M-1}\widetilde\ell_t(\rho_t)
+ -\frac1M\sum_{t=0}^{M-1}\ell_t(\rho_t)
+ \le2c\sqrt{\frac{\ln(1/\delta)}M}.
+\]
+令 $\rho^\star$ 是 hindsight 中使平均 $\ell_t$ 最大的混合策略。将式 (13.8) 与上式合并，得到
+\[
+ \frac1M\sum_t\widetilde\ell_t(\rho_t)
+ \ge\frac1M\sum_t\ell_t(\rho^\star)
+ -c\sqrt{\frac{\ln|\Pi|}{M}}
+ -2c\sqrt{\frac{\ln(1/\delta)}M}.
+\]
+所以存在 $\widehat t\in\{0,\ldots,M-1\}$ 满足相同的逐轮下界。性能差异引理给出
+\[
+ (1-\gamma)(-V^\star+V^{\pi_{\rho_{\widehat t}}})
+ =\widetilde\ell_{\widehat t}(\rho_{\widehat t}).
+\]
+代入前述下界并整理，取
+$\widehat\pi=\pi_{\rho_{\widehat t}}$ 即得结论。\(\square\)
+
+若 $\pi^\star\in\Pi$，则由 $A^\star(s,\pi^\star(s))=0$ 可知 $\varepsilon_\Pi\ge0$；若专家并非全局最优，甚至可能 $\varepsilon_\Pi>0$，此时样本充分时 AggreVaTe 可超过专家。若不可实现，$\varepsilon_\Pi$ 可能为负。
+
+AggreVaTe 并不无条件消除分布偏移。最坏情况下
+$c=\Theta((1-\gamma)^{-1})$，界仍可能呈二次时域依赖；DM-ST 有线性依赖，但要求已知转移。若 MDP 在专家下快速混合，或 $Q^\star$ 对动作是 $L$-Lipschitz 且动作空间直径不超过 $\beta$，则
+$c\le L\beta$，可以得到更好的 $L\beta/(1-\gamma)$ 依赖。
+
+当 $\pi^\star\notin\Pi$ 时，DM-ST 的模型误差
+$\min_{\pi\in\Pi}\|d^\pi-d^\star\|_1$ 只依赖专家与策略类；AggreVaTe 的 $\varepsilon_\Pi$ 还依赖学习路径上产生的策略序列。前者属于 $[0,2]$，后者在专家全局最优时可落在 $[-(1-\gamma)^{-1},0]$。
+
+\begin{annotationbox}[AggreVaTe 与 actor--critic 的联系]{前后联系}
+每轮从当前策略的访问分布采样状态，再用专家优势评价候选动作，这与 actor--critic 的“由当前 actor 采样、由 critic 提供优势”结构相同；区别是这里的 critic 来自可查询专家。熵正则 FTRL 在混合策略单纯形上积累全部历史线性收益，因此式 (13.8) 把交互式模仿学习直接接到了在线学习的无遗憾保证上。
+\end{annotationbox}
+
+\subsection{文献说明与进一步阅读}
+行为克隆早在 Pomerleau（1989）的自动驾驶系统中使用；分布偏移与误差复合由 Ross 与 Bagnell（2010）研究，交互专家缓解该问题的路线见 Ross 与 Bagnell（2010）及 Ross 等（2011）。
+
+MaxEnt-IRL 由 Ziebart 等（2008）提出，最初面向确定性 MDP 的轨迹分布；Ziebart 等（2010）的最大因果熵原理扩展到随机转移。实际应用包括 Kitani 等（2012）和 Ziebart 等（2009）。本章给出的 DM-ST 是展示混合设置相对纯离线设置专家样本复杂度优势的信息论算法。
+
+把 MaxEnt-IRL 的线性代价推广为深度判别器产生了多类对抗式模仿学习：Ho 与 Ermon（2016）采用 JS 散度，Ke 等（2019）采用一般 $f$-散度，Sun 等（2019b）采用包括 Wasserstein 距离在内的积分概率度量。Brantley 等（2019）的基准实验也显示，对抗式方法在实践中不总能优于简单行为克隆。
+
+把专家示范与奖励共同使用的工作包括 Hester 等（2017）、Rajeswaran 等（2017）、Cheng 等（2018）、Le 等（2018）、Sun 等（2018）以及交互专家路线 Daum\'{e} 等（2009）、Ross 与 Bagnell（2014）、Chang 等（2015）、Sun 等（2017）、Cheng 等（2020）、Cheng 与 Boots（2018）。AggreVaTe 最初见 Ross 与 Bagnell（2014），其策略梯度和自然策略梯度版本见 Sun 等（2017）；前身 DAgger（Ross 等，2011）同样约化到无遗憾在线学习，但不假设真实奖励可用。最大熵 RL 也被 Guided Policy Search 用作规划子程序，见 Levine 与 Koltun（2013）、Levine 与 Abbeel（2014）；其与概率推断的联系可参阅 Levine（2018）。
+
+\SourceAnchor{src-c14-chapter}
+\section{线性二次调节器}
+
+本章介绍线性二次调节器（LQR）模型的若干最优控制基础。LQR 是连续状态、连续动作的 MDP。它通常不足以描述全局非线性系统，但在系统不偏离局部线性化有效区域时，可以成为很有效的局部模型。最优控制基础可参阅 Anderson 与 Moore（1990）、Evans（2005）和 Bertsekas（2017）；Gauss--Newton 与自然策略梯度的处理来自 Fazel 等（2018）。
+
+\subsection{LQR 模型}
+\SourceAnchor{src-c14-model}
+一般控制系统写为
+\[
+ x_{t+1}=f_t(x_t,u_t,w_t),
+\]
+其中 $x_t\in\mathbb R^d$ 是状态，$u_t\in\mathbb R^k$ 是控制，$w_t$ 是扰动，初态为 $x_0$。目标是在约束
+$x_{t+1}=f_t(x_t,u_t,w_t)$ 下选择策略 $\pi$，最小化
+\[
+ \E_\pi\left[\sum_{t=0}^{H}c_t(x_t,u_t)\right],
+\]
+其中 $H$ 可有限也可无限。实践中常把动力学局部线性化为
+\[
+ x_{t+1}=A_tx_t+B_tu_t+w_t,
+\]
+其中 $A_t,B_t$ 来自动力学导数，再把代价局部近似为 $x_t,u_t$ 的二次函数。本章在分析中假设这些线性与二次模型全局成立。
+
+\paragraph{有限时域 LQR。}
+有限时域问题为
+\[
+ \begin{aligned}
+ \min\quad &\E\left[x_H^\top Qx_H+
+ \sum_{t=0}^{H-1}(x_t^\top Qx_t+u_t^\top Ru_t)\right],\\
+ \text{s.t.}\quad &x_{t+1}=A_tx_t+B_tu_t+w_t,
+ \quad x_0\sim\mathcal D,\quad w_t\sim\mathcal N(0,\sigma^2I).
+ \end{aligned}
+\]
+$A_t\in\mathbb R^{d\times d}$、$B_t\in\mathbb R^{d\times k}$ 是系统矩阵，$Q\in\mathbb R^{d\times d}$、$R\in\mathbb R^{k\times k}$ 均正定。这是状态空间 $\mathbb R^d$、动作空间 $\mathbb R^k$ 的有限时域 MDP。
+
+\paragraph{无限时域 LQR。}
+齐次动力学下考虑平均代价
+\[
+ \begin{aligned}
+ \min\quad &\lim_{H\to\infty}\frac1H
+ \E\sum_{t=0}^{H}(x_t^\top Qx_t+u_t^\top Ru_t),\\
+ \text{s.t.}\quad &x_{t+1}=Ax_t+Bu_t+w_t,
+ \quad x_0\sim\mathcal D,\quad w_t\sim\mathcal N(0,\sigma^2I).
+ \end{aligned}
+\]
+假设最优平均代价有限，称系统可控。即使最优代价有限，某些线性控制器也可能因几何增长而产生无限代价；LQR 的这种不稳定性使理论分析通常需要对 $A,B$ 加稳定性条件。有限时域模型在实践中更常见，因为 LQR 通常只是局部近似；无限时域模型更多用于理论分析。
+
+无限时域折扣 LQR 较少研究：对不折扣平均代价可能发散的控制器，折扣并不必然消除由动力学几何增长造成的发散。
+
+\begin{annotationbox}[有限代价是算法定义域的一部分]{易错点}
+对普通有限 MDP，任意平稳策略通常都有有限折扣价值；LQR 中闭环矩阵 $A-BK$ 若不稳定，$x_t$ 会指数增长，$C(K)$ 可以直接为无穷。因此后文的梯度、$P_K$、$\Sigma_K$ 与性能差异恒等式都只在有限代价的稳定控制器域上有意义，不能把非凸优化看成整个欧氏空间上的普通光滑问题。
+\end{annotationbox}
+
+\subsection{Bellman 最优性、价值迭代与代数 Riccati 方程}
+最优控制输入可写成状态的线性函数；这可以直接从 Bellman 方程推出。
+
+\subsubsection{有限时域 LQR 的规划}
+对策略 $\pi$、状态 $x$ 和 $h\in\{0,\ldots,H-1\}$，定义代价价值函数
+\[
+ V_h^\pi(x)=\E\left[x_H^\top Qx_H+
+ \sum_{t=h}^{H-1}(x_t^\top Qx_t+u_t^\top Ru_t)
+ \mid\pi,x_h=x\right],
+\]
+以及
+\[
+ Q_h^\pi(x,u)=\E\left[x_H^\top Qx_H+
+ \sum_{t=h}^{H-1}(x_t^\top Qx_t+u_t^\top Ru_t)
+ \mid\pi,x_h=x,u_h=u\right].
+\]
+$V_h^\star,Q_h^\star$ 类似定义。
+
+\SourceAnchor{src-c14-thm1401}
+\begin{bookobject}{Theorem}{14.1}{定理 14.1（价值迭代与 Riccati 方程）}
+若 $R$ 正定，则最优策略为线性控制器
+\[
+ \pi^\star(x_t)=-K_t^\star x_t,
+ \qquad
+ K_t^\star=(B_t^\top P_{t+1}B_t+R)^{-1}B_t^\top P_{t+1}A_t.
+\]
+令 $P_H=Q$，对 $t\in[H]$ 反向递推
+\begin{align*}
+ P_t&=A_t^\top P_{t+1}A_t+Q
+ -A_t^\top P_{t+1}B_t(B_t^\top P_{t+1}B_t+R)^{-1}
+ B_t^\top P_{t+1}A_t\\
+ &=A_t^\top P_{t+1}A_t+Q
+ -(K_t^\star)^\top(B_t^\top P_{t+1}B_t+R)K_t^\star.
+\end{align*}
+并且
+\[
+ V_t^\star(x)=x^\top P_tx+\sigma^2
+ \sum_{h=t+1}^{H}\tr(P_h).
+\]
+$K_t^\star$ 称为最优控制增益。若 $R=0$，把逆替换为伪逆后结论仍成立。
+\end{bookobject}
+
+\textbf{证明。}由第 1 章定理 1.9 的有限时域 Bellman 最优性条件，所有历史依赖、非平稳、随机策略中的最优者可取为只依赖 $x_t,t$ 的确定性 Markov 策略。在最后一步，
+\begin{align*}
+ Q_{H-1}^\star(x,u)
+ &=\E[(A_{H-1}x+B_{H-1}u+w_{H-1})^\top
+ Q(A_{H-1}x+B_{H-1}u+w_{H-1})]\\
+ &\quad+x^\top Qx+u^\top Ru\\
+ &=(A_{H-1}x+B_{H-1}u)^\top Q(A_{H-1}x+B_{H-1}u)
+ +\sigma^2\tr(Q)+x^\top Qx+u^\top Ru.
+\end{align*}
+它关于 $u$ 是二次函数，最小化得到
+\[
+ \pi_{H-1}^\star(x)=-(B_{H-1}^\top QB_{H-1}+R)^{-1}
+ B_{H-1}^\top QA_{H-1}x=-K_{H-1}^\star x.
+\]
+简记 $K=K_{H-1}^\star,A=A_{H-1},B=B_{H-1}$，代回得
+\begin{align*}
+ V_{H-1}^\star(x)
+ &=x^\top[(A-BK)^\top Q(A-BK)+Q+K^\top RK]x+\sigma^2\tr(Q)\\
+ &=x^\top[A^\top QA+Q-K^\top(B^\top QB+R)K]x+\sigma^2\tr(Q)\\
+ &=x^\top P_{H-1}x+\sigma^2\tr(Q).
+\end{align*}
+这里使用了 $(B^\top QB+R)K=B^\top QA$。进而
+\begin{align*}
+ Q_{H-2}^\star(x,u)
+ &=(A_{H-2}x+B_{H-2}u)^\top P_{H-1}(A_{H-2}x+B_{H-2}u)\\
+ &\quad+\sigma^2\tr(P_{H-1})+\sigma^2\tr(Q)+x^\top Qx+u^\top Ru.
+\end{align*}
+对 $t=H-2,H-3,\ldots,0$ 重复完全相同的配方与最小化步骤，即得递推、策略和累计迹项。\(\square\)
+
+\begin{annotationbox}[Riccati 递推就是结构化 Bellman 备份]{前后联系}
+Bellman 备份本来要在所有状态函数上操作；二次价值族 $x^\top P_tx+$常数对线性动力学和二次代价封闭，所以一次 Bellman 备份只需更新矩阵 $P_t$。对动作 $u$ 完成平方给出 $K_t^\star$，剩余二次项就是 Riccati 递推。这与表格 MDP 的价值迭代没有换理论，只是利用函数族闭合把无限状态的备份压缩成矩阵代数。
+\end{annotationbox}
+
+\subsubsection{无限时域 LQR 的规划}
+\SourceAnchor{src-c14-thm1402}
+\begin{bookobject}{Theorem}{14.2}{定理 14.2（无限时域 Riccati 方程）}
+假设最优代价有限且 $R$ 正定。令正定矩阵 $P$ 满足
+\end{bookobject}
+
+\SourceAnchor{src-c14-eq1401}
+\begin{equation}
+ P=A^\top PA+Q-A^\top PB(B^\top PB+R)^{-1}B^\top PA.
+ \tag{14.1}
+\end{equation}
+则最优策略为 $\pi^\star(x)=-K^\star x$，其中按照这一控制符号约定
+\SourceAnchor{src-c14-eq1402}
+\begin{equation}
+ K^\star=(B^\top PB+R)^{-1}B^\top PA.
+ \tag{14.2}
+\end{equation}
+$P$ 唯一，最优平均代价为 $\sigma^2\tr(P)$。
+
+原文不证明该定理；它可由有限时域论证取极限得到。从 $P=Q$ 开始迭代
+\[
+ P\leftarrow Q+A^\top PA-A^\top PB(R+B^\top PB)^{-1}B^\top PA
+\]
+会收敛到 Riccati 方程唯一的半正定解；这仍然是价值迭代。
+
+\subsection{求 \texorpdfstring{$P$ 与 $K^\star$}{P 与 K*} 的凸规划}
+无限时域 LQR 可以写成以 $P$ 为变量的半定规划。它对应第 1.3.4 节的 MDP 线性规划；一般连续状态 MDP 的 LP 是无限维的，而 LQR 结构把它压缩为有限维 SDP。
+
+\subsubsection{无限时域 LQR 的原始问题}
+原始 SDP 为
+\[
+ \begin{aligned}
+ \max_P\quad &\sigma^2\tr(P)\\
+ \text{s.t.}\quad &
+ \begin{bmatrix}
+ A^\top PA+Q-P&A^\top PB\\
+ B^\top PA&B^\top PB+R
+ \end{bmatrix}\succeq0,
+ \qquad P\succeq0.
+ \end{aligned}
+\]
+其唯一解 $P^\star$ 满足式 (14.1)，最优平均代价为
+$\sigma^2\tr(P^\star)$，最优策略由式 (14.2) 给出。
+
+可先把 Riccati 等式松弛为
+\[
+ A^\top PA+Q-A^\top PB(B^\top PB+R)^{-1}B^\top PA\succeq P.
+\]
+Bellman 最优性保证松弛的最优解仍为 $P^\star$。对对称分块矩阵
+\[
+ X=\begin{bmatrix}D&E\\E^\top&F\end{bmatrix},
+\]
+Schur 补说明 $X\succeq0$ 当且仅当
+$D-EF^{-1}E^\top\succeq0$（相应正定条件成立），从而得到上述线性矩阵不等式。
+
+\subsubsection{对偶问题}
+对偶 SDP 为
+\[
+ \begin{aligned}
+ \min_\Sigma\quad &\tr\left(\Sigma
+ \begin{bmatrix}Q&0\\0&R\end{bmatrix}\right)\\
+ \text{s.t.}\quad &\Sigma_{xx}=(A\ B)\Sigma(A\ B)^\top+\sigma^2I,
+ \qquad \Sigma\succeq0,
+ \end{aligned}
+\]
+其中
+\[
+ \Sigma=\begin{bmatrix}\Sigma_{xx}&\Sigma_{xu}\\
+ \Sigma_{ux}&\Sigma_{uu}\end{bmatrix}
+ \in\mathbb R^{(d+k)\times(d+k)}.
+\]
+$\Sigma$ 可解释为平稳分布的协方差矩阵，是 MDP 状态访问测度的连续控制对应物。若唯一解为 $\Sigma^\star$，则
+\[
+ K^\star=-\Sigma_{ux}^\star(\Sigma_{xx}^\star)^{-1}
+\]
+是在把策略直接记为 $u=Kx$ 时的增益；若采用本章其余部分的 $u=-Kx$ 约定，则相应正增益为
+$\Sigma_{ux}^\star(\Sigma_{xx}^\star)^{-1}$。
+
+\begin{annotationbox}[原始变量与对偶变量的含义]{公式解读}
+$P$ 编码“从某个状态出发还要付出的未来代价”，$\Sigma$ 编码“闭环系统实际把多少二阶质量放在状态与动作上”。原始约束是 Bellman/Riccati 下界，对偶约束是平稳协方差流守恒；目标内积把访问量与二次代价配对。符号 $K$ 的正负取决于写作 $u=-Kx$ 还是 $u=Kx$，比较公式时必须先统一控制约定。
+\end{annotationbox}
+
+
+
+\subsection{策略迭代、Gauss--Newton 与自然策略梯度}
+噪声方差 $\sigma^2$ 不影响有限或无限时域的最优策略。分析局部搜索时令 $\sigma=0$，改用累计代价
+\[
+ \min_K C(K),\qquad
+ C(K)=\E_{x_0\sim\mathcal D}\sum_{t=0}^{\infty}
+ (x_t^\top Qx_t+u_t^\top Ru_t),
+ \qquad x_{t+1}=(A-BK)x_t,\quad u_t=-Kx_t.
+\]
+假设 $C(K^\star)<\infty$，即系统可控。
+
+\SourceAnchor{src-c14-lem1403}
+\begin{bookobject}{Lemma}{14.3}{引理 14.3（非凸性）}
+若 $d\ge3$，存在 LQR 优化问题 $\min_KC(K)$，它既非凸也非拟凸。
+
+\end{bookobject}
+原文在此只陈述该反例结论，不给证明。
+
+尽管目标非凸，梯度方法仍然有效。初态分布或扰动中的随机性提供了覆盖，这与 MDP 策略优化中使用宽覆盖分布 $\mu$ 的作用类似。
+
+\subsubsection{梯度表达式}
+固定步长梯度下降为 $K\leftarrow K-\eta\nabla C(K)$。令 $P_K$ 解 Lyapunov 方程
+\[
+ P_K=Q+K^\top RK+(A-BK)^\top P_K(A-BK),
+\]
+则
+\[
+ C(K)=\E_{x_0\sim\mathcal D}x_0^\top P_Kx_0.
+\]
+再定义未归一化状态相关矩阵
+\[
+ \Sigma_K=\E_{x_0\sim\mathcal D}\sum_{t=0}^{\infty}x_tx_t^\top,
+\]
+以及
+\[
+ E_K=(R+B^\top P_KB)K-B^\top P_KA.
+\]
+
+\SourceAnchor{src-c14-lem1404}
+\begin{bookobject}{Lemma}{14.4}{引理 14.4（策略梯度表达式）}
+策略梯度为
+\[
+ \nabla C(K)=2\bigl[(R+B^\top P_KB)K-B^\top P_KA\bigr]\Sigma_K
+ =2E_K\Sigma_K.
+\]
+\end{bookobject}
+
+\textbf{证明。}对固定 $x_0$，
+\begin{align*}
+ C_K(x_0)&=x_0^\top P_Kx_0\\
+ &=x_0^\top(Q+K^\top RK)x_0+C_K((A-BK)x_0).
+\end{align*}
+对 $K$ 求梯度时，最后一项既通过下标 $K$ 依赖参数，也通过输入 $(A-BK)x_0$ 依赖参数。令 $x_1=(A-BK)x_0$ 并递归展开，
+\begin{align*}
+ \nabla C_K(x_0)
+ &=2RKx_0x_0^\top-2B^\top P_K(A-BK)x_0x_0^\top
+ +\nabla C_K(x_1)\\
+ &=2\bigl[(R+B^\top P_KB)K-B^\top P_KA\bigr]
+ \sum_{t=0}^{\infty}x_tx_t^\top.
+\end{align*}
+对 $x_0\sim\mathcal D$ 取期望即得。\(\square\)
+
+\paragraph{自然策略梯度。}
+一般 NPG 更新为
+\[
+ \theta\leftarrow\theta-\eta F(\theta)^{-1}\nabla C(\theta),
+ \quad
+ F(\theta)=\E\sum_{t=0}^{\infty}
+ \nabla\log\pi_\theta(u_t\mid x_t)
+ \nabla\log\pi_\theta(u_t\mid x_t)^\top.
+\]
+考虑带加性高斯噪声的线性策略
+\SourceAnchor{src-c14-eq1403}
+\begin{equation}
+ \pi_K(x,u)=\mathcal N(Kx,\sigma^2I),
+ \tag{14.3}
+\end{equation}
+其中 $K\in\mathbb R^{k\times d}$、$\sigma^2$ 固定。其 Fisher 矩阵是按动作坐标分块的块对角矩阵，每个非零对角块都是 $\Sigma_K$，因此
+\SourceAnchor{src-c14-eq1404}
+\begin{equation}
+ K\leftarrow K-\eta\nabla C(\pi_K)\Sigma_K^{-1}.
+ \tag{14.4}
+\end{equation}
+这里 $C(\pi_K)$ 是随机策略的代价，不应与确定性 $C(K)$ 混淆；对角但非各向同性的动作噪声也有相同的分块结构。
+
+\subsubsection{收敛速率}
+假设能够访问精确梯度；这些量也可用模拟估计。三种更新分别为
+\SourceAnchor{src-c14-eq1405}
+\begin{equation}
+ K_{n+1}=K_n-\eta\nabla C(K_n),
+ \tag{14.5}
+\end{equation}
+\SourceAnchor{src-c14-eq1406}
+\begin{equation}
+ K_{n+1}=K_n-\eta\nabla C(K_n)\Sigma_{K_n}^{-1},
+ \tag{14.6}
+\end{equation}
+以及
+\SourceAnchor{src-c14-eq1407}
+\begin{equation}
+ K_{n+1}=K_n-\eta(R+B^\top P_{K_n}B)^{-1}
+ \nabla C(K_n)\Sigma_{K_n}^{-1}.
+ \tag{14.7}
+\end{equation}
+第三式是 Gauss--Newton 更新；其步长可吸收由
+$\nabla C(K)=2E_K\Sigma_K$ 产生的常数 $2$。步长取适当归一化的 $1$ 时，它等价于策略迭代的一步偏离优化。Gauss--Newton 需要 $\nabla C(K),\Sigma_K,R+B^\top P_KB$，预言机最强且速率最快；普通梯度只需 $\nabla C(K)$，速率最慢；NPG 介于两者之间。
+
+\SourceAnchor{src-c14-thm1405}
+\begin{bookobject}{Theorem}{14.5}{定理 14.5（梯度方法的全局收敛）}
+假设 $C(K_0)<\infty$，并令
+\[
+ \mu:=\sigma_{\min}\bigl(\E_{x_0\sim\mathcal D}x_0x_0^\top\bigr)>0.
+\]
+矩阵范数 $\|\cdot\|_2$ 为谱范数。
+\begin{enumerate}
+ \item 对归一化步长 $\eta=1$ 的 Gauss--Newton，若
+ \[
+ N\ge\frac{\|\Sigma_{K^\star}\|_2}{\mu}
+ \log\frac{C(K_0)-C(K^\star)}{\varepsilon},
+ \]
+ 则 $C(K_N)-C(K^\star)\le\varepsilon$。
+ \item 对 NPG，取
+ \[
+ \eta=\frac1{\|R\|_2+\|B\|_2^2C(K_0)/\mu}.
+ \]
+ 若
+ \[
+ N\ge\frac{\|\Sigma_{K^\star}\|_2}{\mu}
+ \left(
+ \frac{\|R\|_2}{\sigma_{\min}(R)}+
+ \frac{\|B\|_2^2C(K_0)}{\mu\sigma_{\min}(R)}
+ \right)
+ \log\frac{C(K_0)-C(K^\star)}{\varepsilon},
+ \]
+ 则 $C(K_N)-C(K^\star)\le\varepsilon$。
+ \item 对任意初始策略 $K_0$，存在可依赖 $K_0$ 的常数步长 $\eta$，使普通梯度下降满足
+ $C(K_N)\to C(K^\star)$。
+\end{enumerate}
+\end{bookobject}
+原文只给出 Gauss--Newton 情形的证明；NPG 与普通梯度情形见 Fazel 等（2018）。
+
+\subsubsection{Gauss--Newton 分析}
+把 $K$ 也记作线性策略。定义
+\[
+ V_K(x)=\sum_{t=0}^{\infty}(x_t^\top Qx_t+u_t^\top Ru_t)=x^\top P_Kx,
+\]
+\[
+ Q_K(x,u)=x^\top Qx+u^\top Ru+V_K(Ax+Bu),
+ \qquad A_K(x,u)=Q_K(x,u)-V_K(x).
+\]
+
+\SourceAnchor{src-c14-lem1406}
+\begin{bookobject}{Lemma}{14.6}{引理 14.6（代价差异引理）}
+设 $K,K'$ 均有有限代价，$\{x_t',u_t'\}$ 是从 $x_0'=x$ 出发、按 $u_t'=-K'x_t'$ 产生的序列，则
+\[
+ V_{K'}(x)-V_K(x)=\sum_tA_K(x_t',u_t').
+\]
+并且对任意 $x$，用一致的增益差记号可写为
+\SourceAnchor{src-c14-eq1408}
+\begin{equation}
+ A_K(x,-K'x)=
+ 2x^\top(K'-K)^\top E_Kx
+ +x^\top(K'-K)^\top(R+B^\top P_KB)(K'-K)x.
+ \tag{14.8}
+\end{equation}
+\end{bookobject}
+
+\textbf{证明。}若 $c_t'$ 是 $K'$ 生成的单步代价，则望远镜求和给出
+\begin{align*}
+ V_{K'}(x)-V_K(x)
+ &=\sum_{t=0}^{\infty}c_t'-V_K(x)\\
+ &=\sum_{t=0}^{\infty}
+ [c_t'+V_K(x_{t+1}')-V_K(x_t')]\\
+ &=\sum_{t=0}^{\infty}A_K(x_t',u_t').
+\end{align*}
+第三个等号使用 $x=x_0'=x_0$，而无限和中的中间价值项逐项抵消。
+
+对第二部分，先由 Bellman 方程写出
+\[
+ V_K(x)=x^\top(Q+K^\top RK)x
+ +x^\top(A-BK)^\top P_K(A-BK)x.
+\]
+令 $D=K'-K$，把 $u=-K'x$ 代入 $Q_K(x,u)-V_K(x)$，并使用
+$K'=K+D$、$A-BK'=A-BK-BD$，则
+\begin{align*}
+ A_K(x,-K'x)
+ &=x^\top\bigl[(K+D)^\top R(K+D)-K^\top RK\bigr]x\\
+ &\quad+x^\top\bigl[(A-BK-BD)^\top P_K(A-BK-BD)
+ -(A-BK)^\top P_K(A-BK)\bigr]x\\
+ &=2x^\top D^\top\bigl[(R+B^\top P_KB)K-B^\top P_KA\bigr]x\\
+ &\quad+x^\top D^\top(R+B^\top P_KB)Dx\\
+ &=2x^\top(K'-K)^\top E_Kx
+ +x^\top(K'-K)^\top(R+B^\top P_KB)(K'-K)x.
+\end{align*}
+这就是式 (14.8)。\(\square\)
+
+\SourceAnchor{src-c14-cor1407}
+\begin{bookobject}{Corollary}{14.7}{推论 14.7（“近似”光滑性）}
+有
+\begin{align*}
+ C(K')-C(K)
+ &=-2\tr\bigl(\Sigma_{K'}(K-K')^\top E_K\bigr)\\
+ &\quad+\tr\bigl(\Sigma_{K'}(K-K')^\top
+ (R+B^\top P_KB)(K-K')\bigr).
+\end{align*}
+若 $K'$ 足够接近 $K$，使
+\SourceAnchor{src-c14-eq1409}
+\begin{equation}
+ \Sigma_{K'}\approx\Sigma_K+O(\|K-K'\|),
+ \tag{14.9}
+\end{equation}
+则首阶项的行为类似
+$\tr((K'-K)^\top\nabla C(K))$。
+\end{bookobject}
+
+\textbf{证明。}在引理 14.6 的代价差异恒等式中令 $u_t'=-K'x_t'$，再把式 (14.8) 代入每个
+$A_K(x_t',u_t')$。对 $t$ 求和并取期望时，
+$\sum_{t\ge0}\E[x_t'(x_t')^\top]=\Sigma_{K'}$，于是两项分别化为上式中的两个迹，结论成立。\(\square\)
+
+\SourceAnchor{src-c14-lem1408}
+\begin{bookobject}{Lemma}{14.8}{引理 14.8（梯度支配）}
+令 $K^\star$ 为最优策略。若 $K$ 代价有限且 $\mu>0$，则
+\[
+ C(K)-C(K^\star)
+ \le\|\Sigma_{K^\star}\|_2
+ \tr\bigl(E_K^\top(R+B^\top P_KB)^{-1}E_K\bigr)
+ \le\frac{\|\Sigma_{K^\star}\|_2}{\mu^2\sigma_{\min}(R)}
+ \tr(\nabla C(K)^\top\nabla C(K)).
+\]
+\end{bookobject}
+
+\textbf{证明。}由式 (14.8) 完成平方，
+\begin{align*}
+ A_K(x,-K'x)
+ &=\tr\!\left(xx^\top
+ [K'-K+(R+B^\top P_KB)^{-1}E_K]^\top
+ (R+B^\top P_KB)
+ [K'-K+(R+B^\top P_KB)^{-1}E_K]\right)\\
+ &\quad-\tr\!\left(xx^\top E_K^\top
+ (R+B^\top P_KB)^{-1}E_K\right)\\
+ &\ge-\tr\!\left(xx^\top E_K^\top
+ (R+B^\top P_KB)^{-1}E_K\right),
+\end{align*}
+\SourceAnchor{src-c14-eq1410}
+\begin{equation}
+ \text{等号在 }K'=K-(R+B^\top P_KB)^{-1}E_K\text{ 时成立。}
+ \tag{14.10}
+\end{equation}
+沿 $K^\star$ 的轨迹应用引理 14.6，
+\begin{align*}
+ C(K)-C(K^\star)
+ &=-\E\sum_tA_K(x_t^\star,u_t^\star)\\
+ &\le\tr\bigl(\Sigma_{K^\star}E_K^\top
+ (R+B^\top P_KB)^{-1}E_K\bigr)\\
+ &\le\|\Sigma_{K^\star}\|_2
+ \tr\bigl(E_K^\top(R+B^\top P_KB)^{-1}E_K\bigr).
+\end{align*}
+又因 $(R+B^\top P_KB)^{-1}\preceq\sigma_{\min}(R)^{-1}I$、
+$\nabla C(K)=2E_K\Sigma_K$，并且
+$\Sigma_K\succeq\E x_0x_0^\top\succeq\mu I$，得到第二个不等式。\(\square\)
+
+\SourceAnchor{src-c14-lem1409}
+\begin{bookobject}{Lemma}{14.9}{引理 14.9（Gauss--Newton 收缩）}
+设归一化的 Gauss--Newton 步为
+\[
+ K'=K-\eta(R+B^\top P_KB)^{-1}E_K.
+\]
+若 $\eta\le1$，则
+\[
+ C(K')-C(K^\star)
+ \le\left(1-\frac{\eta\mu}{\|\Sigma_{K^\star}\|_2}\right)
+ [C(K)-C(K^\star)].
+\]
+\end{bookobject}
+
+\textbf{证明。}对半正定矩阵 $X,Y$，
+$\tr(XY)\ge\sigma_{\min}(X)\tr(Y)$。由推论 14.7 和 $\eta\le1$，
+\begin{align*}
+ C(K')-C(K)
+ &=-2\eta\tr\bigl(\Sigma_{K'}E_K^\top
+ (R+B^\top P_KB)^{-1}E_K\bigr)\\
+ &\quad+\eta^2\tr\bigl(\Sigma_{K'}E_K^\top
+ (R+B^\top P_KB)^{-1}E_K\bigr)\\
+ &\le-\eta\tr\bigl(\Sigma_{K'}E_K^\top
+ (R+B^\top P_KB)^{-1}E_K\bigr)\\
+ &\le-\eta\mu\tr\bigl(E_K^\top
+ (R+B^\top P_KB)^{-1}E_K\bigr)\\
+ &\le-\frac{\eta\mu}{\|\Sigma_{K^\star}\|_2}
+ [C(K)-C(K^\star)],
+\end{align*}
+最后一步用引理 14.8。移项即得。\(\square\)
+
+取 $\eta=1$，每步收缩因子为
+$1-\mu/\|\Sigma_{K^\star}\|_2$，迭代上述不等式即证明定理 14.5 的 Gauss--Newton 部分。
+
+\begin{annotationbox}[为何非凸目标仍能全局收敛]{公式解读}
+关键不是把 $C(K)$ 证明成凸函数，而是梯度支配：代价次优性被一个平方梯度型量上界。代价差异引理给出精确二次模型，Gauss--Newton 用 $(R+B^\top P_KB)^{-1}$ 和 $\Sigma_K^{-1}$ 分别校正动作曲率与状态覆盖，于是每步都按固定比例缩小全局最优性间隙。若 $\mu=0$，某些方向从初态分布永远不可见，这条全局链条就会断裂。
+\end{annotationbox}
+
+
+\subsection{线性动力系统的系统级综合}
+\SourceAnchor{src-c14-sls}
+本节给出一种使控制优化凸化的参数化。考虑有限时域系统
+\[
+ x_{t+1}=Ax_t+Bu_t+w_t,\qquad
+ x_0\sim\mathcal D,\quad w_t\sim\mathcal N(0,\sigma^2I),\quad
+ t=0,\ldots,H-1,
+\]
+以及一般凸代价 $c_t(x_t,u_t)$，目标为
+\[
+ \E_\pi\sum_{t=0}^{H-1}c_t(x_t,u_t).
+\]
+仍只搜索时变线性控制器 $u_t=-K_t x_t$，并假设最优线性控制器有有限总代价。代价不再是二次函数时，Riccati 方程不再成立，线性控制器的价值也未必是二次函数；直接关于 $K_t$ 的目标仍非凸。
+
+固定控制器序列 $\{-K_t\}_{t=0}^{H-1}$。在 rollout 中观察 $x_{t+1}$ 后可以恢复
+$w_t=x_{t+1}-Ax_t-Bu_t$。逐层展开控制量：
+\begin{align*}
+ u_t&=-K_tx_t\\
+ &=-K_t\prod_{\tau=1}^{t}(A-BK_{t-\tau})x_0
+ -\sum_{\tau=0}^{t-1}K_t
+ \prod_{h=1}^{t-1-\tau}(A-BK_{t-h})w_\tau.
+\end{align*}
+定义
+\[
+ M_t:=-K_t\prod_{\tau=1}^{t}(A-BK_{t-\tau}),
+ \qquad
+ M_{\tau;t}:=-K_t\prod_{h=1}^{t-1-\tau}(A-BK_{t-h}),
+\]
+其中空乘积为单位矩阵。于是
+\[
+ u_t=M_tx_0+\sum_{\tau=0}^{t-1}M_{\tau;t}w_\tau.
+\]
+对每个 $t$ 重复即可把原控制器表示为初态与历史扰动的线性响应。
+
+\SourceAnchor{src-c14-claim1410}
+\begin{bookobject}{Claim}{14.10}{断言 14.10（控制器的扰动响应表示）}
+对任意线性控制器序列
+$\pi=\{-K_0,\ldots,-K_{H-1}\}$，存在参数化
+\[
+ \widetilde\pi=
+ \bigl\{\{M_t,M_{0;t},\ldots,M_{t-1;t}\}\bigr\}_{t=0}^{H-1},
+\]
+使 $\pi$ 与 $\widetilde\pi$ 对任意初态 $x_0$ 和任意扰动序列
+$\{w_t\}_{t=0}^{H-1}$ 生成完全相同的状态--控制轨迹。
+
+\end{bookobject}
+执行 $\widetilde\pi$ 时，先取 $u_0=M_0x_0$；到第 $t$ 步，根据已观察转移恢复过去扰动，并执行
+$u_t=M_tx_0+\sum_{\tau=0}^{t-1}M_{\tau;t}w_\tau$，直到 $u_{H-1}$。上面的代数展开已经证明该断言。\(\square\)
+
+这一参数化是过参数化的：$-K_t$ 有 $dk$ 个参数，而第 $t$ 步响应含约 $t\,dk$ 个参数。收益在于目标关于新参数是凸的。
+
+\SourceAnchor{src-c14-claim1411}
+\begin{bookobject}{Claim}{14.11}{断言 14.11（扰动响应参数化下的凸性）}
+给定
+$\widetilde\pi=\{\{M_t,M_{0;t},\ldots,M_{t-1;t}\}\}_{t=0}^{H-1}$，令
+\[
+ J(\widetilde\pi)=\E\sum_{t=0}^{H-1}c_t(x_t,u_t),
+\]
+其中期望对 $x_0\sim\mu$ 和 $w_t\sim\mathcal N(0,\sigma^2I)$ 取得。若每个 $c_t$ 关于 $(x,u)$ 凸，则 $J$ 关于全部响应参数
+$\{M_t,M_{0;t},\ldots,M_{t-1;t}\}_{t=0}^{H-1}$ 凸。
+\end{bookobject}
+
+\textbf{证明。}固定 $x_0$ 与扰动序列。由
+\[
+ u_t=M_tx_0+\sum_{\tau=0}^{t-1}M_{\tau;t}w_\tau
+\]
+可知 $u_t$ 关于第 $t$ 步响应参数是线性的。对状态归纳：$x_0$ 与参数无关；若 $x_t$ 关于截至 $t-1$ 的全部响应参数线性，则
+\[
+ x_{t+1}=Ax_t+Bu_t
+ =Ax_t+BM_tx_0+\sum_{\tau=0}^{t-1}BM_{\tau;t}w_\tau
+\]
+关于截至 $t$ 的全部响应参数仍线性。因此每个 $(x_t,u_t)$ 都是总参数向量的仿射函数。凸函数与仿射映射复合仍凸，求和保持凸性，所以固定噪声轨迹的
+$\sum_tc_t(x_t,u_t)$ 凸；最后对 $x_0,w_0,\ldots,w_{H-1}$ 取期望也保持凸性。\(\square\)
+
+因此可在响应参数上使用投影（次）梯度下降求全局最优解；最优线性控制器自身也有对应的响应表示，所以适当控制参数有界性后，所得解至少不差于最优线性控制器。
+
+上述结论可直接扩展到时变 $A_t,B_t,c_t$，也可扩展到具有对抗扰动和对抗代价的回合式在线控制。第 $k$ 个回合，对手选定有界扰动
+$w_0^k,\ldots,w_{H-1}^k$ 和代价 $c^k$；学习者先提交响应控制器并执行，只在回合末看到 $c^k$。目标是相对 hindsight 中最佳线性控制器无遗憾：
+\[
+ \sum_{k=0}^{K-1}\sum_{t=0}^{H-1}c^k(x_t^k,u_t^k)
+ -\min_{\{-K_t^\star\}}
+ \sum_{k=0}^{K-1}J^k(\{-K_t^\star\}_{t=0}^{H-1})=o(K).
+\]
+经典无遗憾在线凸优化算法即可作用于这一凸参数空间。
+
+\begin{annotationbox}[SLS 为什么通过增加参数换来凸性]{直观理解}
+增益 $K_t$ 会在闭环乘积 $(A-BK_{t-1})\cdots(A-BK_0)$ 中反复相乘，所以关于 $K_t$ 非凸。SLS 不直接优化这些因子，而把从初态和每个历史扰动到当前控制的完整线性响应当作变量；固定扰动后，状态和控制都对这些响应变量线性，凸代价因而保持凸。代价是参数更多，并且工程实现还需施加可实现性与有界性约束。
+\end{annotationbox}
+
+\subsection{文献说明与进一步阅读}
+最优控制基础见 Anderson 与 Moore（1990）、Evans（2005）和 Bertsekas（2017）。连续时间 LQR 的原始与对偶形式见 Balakrishnan 与 Vandenberghe（2003）；本章使用的离散时间对偶形式见 Cohen 等（2019）。Gauss--Newton、NPG 与普通 PG 分析来自 Fazel 等（2018）；本章只证明 Gauss--Newton 情形，其余收敛证明见该文。
+
+有限时域 LQR 作为局部线性动力学模型的应用见 Ahn 等（2007）、Todorov 与 Li（2005）、Tedrake（2009）、Perez 等（2012）。不稳定性常来自模型失配或 Taylor 展开精度。参数策略在实践中常采用把时间并入状态的平稳表示；若使用 rollout 与在线计算的非参数策略，例如模型预测控制中的 MPPI（Williams 等，2017），有限时域非平稳模型往往更自然。
+
+本章未处理学习 LQR 的样本复杂度，相关结果见 Dean 等（2017）、Simchowitz 等（2018）、Mania 等（2019）。分析通常沿用线性赌博机中的在线回归工具（Dani 等，2008；Abbasi-Yadkori 等，2011）；附录 A 的向量鞅自归一化界能从单条轨迹为 $A,B$ 的估计构造尖锐置信区间。在线 LQR 遗憾分析还包括 Abbasi-Yadkori 与 Szepesv\'{a}ri（2011）、Dean 等（2018）、Cohen 等（2019）、Simchowitz 与 Foster（2020）。LQR 中朴素随机探索已可达到样本有效，而更复杂非线性系统通常仍需类似 UCBVI 的策略性探索。
+
+第 14.5 节的凸参数化来自 Agarwal 等（2019），等价于 Wang 等（2019）的系统级综合（SLS）。无限时域在线控制可约化为带记忆在线学习；有限回合情形可直接使用 Zinkevich（2003）的投影梯度。部分可观测线性系统可使用 Youla 等（1976）的凸参数化，推广讨论见 Simchowitz 等（2020）。全观测对抗噪声下的精确最优控制还可由性能差异引理刻画，见 Foster 与 Simchowitz（2020）、Goel 与 Hassibi（2020）。
+
+\section*{本卷参考文献}
+\addcontentsline{toc}{section}{本卷参考文献}
+\begin{thebibliography}{99}
+\bibitem{abbasi2011adaptive} Y. Abbasi-Yadkori and C. Szepesv\'{a}ri. Regret Bounds for the Adaptive Control of Linear Quadratic Systems. \emph{COLT}, 2011.
+\bibitem{abbasi2011linear} Y. Abbasi-Yadkori, D. P\'{a}l, and C. Szepesv\'{a}ri. Improved Algorithms for Linear Stochastic Bandits. \emph{NeurIPS}, 2011.
+\bibitem{agarwal2019control} N. Agarwal, B. Bullins, E. Hazan, S. Kakade, and K. Singh. Online Control with Adversarial Disturbances. \emph{ICML}, 2019.
+\bibitem{agarwal2020b} A. Agarwal, N. Jiang, S. Kakade, and W. Sun. Reinforcement Learning: Theory and Algorithms. 2020.
+\bibitem{anderson1990} B. D. O. Anderson and J. B. Moore. \emph{Optimal Control: Linear Quadratic Methods}. Prentice Hall, 1990.
+\bibitem{balakrishnan2003} V. Balakrishnan and L. Vandenberghe. Semidefinite Programming Duality and Linear Time-Invariant Systems. \emph{IEEE TAC}, 2003.
+\bibitem{bertsekas2017} D. Bertsekas. \emph{Dynamic Programming and Optimal Control}. Athena Scientific, 2017.
+\bibitem{brantley2019} K. Brantley, W. Sun, and M. Henaff. Disagreement-Regularized Imitation Learning. 2019.
+\bibitem{cohen2019} A. Cohen, T. Koren, and Y. Mansour. Learning Linear-Quadratic Regulators Efficiently with only $\sqrt T$ Regret. \emph{ICML}, 2019.
+\bibitem{dani2008} V. Dani, T. Hayes, and S. Kakade. Stochastic Linear Optimization under Bandit Feedback. \emph{COLT}, 2008.
+\bibitem{devroye2012} L. Devroye and G. Lugosi. \emph{Combinatorial Methods in Density Estimation}. Springer, 2012.
+\bibitem{evans2005} L. C. Evans. An Introduction to Mathematical Optimal Control Theory. Lecture notes, 2005.
+\bibitem{fazel2018} M. Fazel, R. Ge, S. Kakade, and M. Mesbahi. Global Convergence of Policy Gradient Methods for the Linear Quadratic Regulator. \emph{ICML}, 2018.
+\bibitem{goel2020} G. Goel and B. Hassibi. The Power of Linear Controllers in LQR Control. arXiv:2002.02574, 2020.
+\bibitem{ho2016} J. Ho and S. Ermon. Generative Adversarial Imitation Learning. \emph{NeurIPS}, 2016.
+\bibitem{ke2019} L. Ke, M. Barnes, W. Sun, G. Lee, S. Choudhury, and S. Srinivasa. Imitation Learning as $f$-Divergence Minimization. arXiv:1905.12888, 2019.
+\bibitem{levine2018} S. Levine. Reinforcement Learning and Control as Probabilistic Inference: Tutorial and Review. arXiv:1805.00909, 2018.
+\bibitem{mania2019} H. Mania, S. Tu, and B. Recht. Certainty Equivalent Control of LQR Is Efficient. arXiv:1902.07826, 2019.
+\bibitem{pomerleau1989} D. Pomerleau. ALVINN: An Autonomous Land Vehicle in a Neural Network. \emph{NeurIPS}, 1989.
+\bibitem{ross2010} S. Ross and D. Bagnell. Efficient Reductions for Imitation Learning. \emph{AISTATS}, 2010.
+\bibitem{ross2011} S. Ross, G. Gordon, and D. Bagnell. A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning. \emph{AISTATS}, 2011.
+\bibitem{ross2014} S. Ross and J. A. Bagnell. Reinforcement and Imitation Learning via Interactive No-Regret Learning. arXiv:1406.5979, 2014.
+\bibitem{shalev2011} S. Shalev-Shwartz. Online Learning and Online Convex Optimization. \emph{Foundations and Trends in Machine Learning}, 2011.
+\bibitem{simchowitz2020} M. Simchowitz and D. Foster. Naive Exploration Is Optimal for Online LQR. arXiv:2001.09576, 2020.
+\bibitem{sun2017} W. Sun, A. Venkatraman, G. Gordon, B. Boots, and J. A. Bagnell. Deeply AggreVaTeD: Differentiable Imitation Learning for Sequential Prediction. arXiv:1703.01030, 2017.
+\bibitem{wang2019sls} Y.-S. Wang, N. Matni, and J. Doyle. A System-Level Approach to Controller Synthesis. \emph{IEEE TAC}, 2019.
+\bibitem{williams2017} G. Williams, A. Aldrich, and E. Theodorou. Model Predictive Path Integral Control: From Theory to Parallel Computation. \emph{JGCD}, 2017.
+\bibitem{youla1976} D. Youla, H. Jabr, and J. Bongiorno Jr. Modern Wiener--Hopf Design of Optimal Controllers--Part II. \emph{IEEE TAC}, 1976.
+\bibitem{ziebart2008} B. Ziebart, A. Maas, J. A. Bagnell, and A. Dey. Maximum Entropy Inverse Reinforcement Learning. \emph{AAAI}, 2008.
+\bibitem{ziebart2010} B. Ziebart, J. A. Bagnell, and A. Dey. Modeling Interaction via the Principle of Maximum Causal Entropy. \emph{ICML}, 2010.
+\bibitem{zinkevich2003} M. Zinkevich. Online Convex Programming and Generalized Infinitesimal Gradient Ascent. \emph{ICML}, 2003.
+\end{thebibliography}
+
+\end{document}

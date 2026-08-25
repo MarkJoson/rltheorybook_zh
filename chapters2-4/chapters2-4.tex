@@ -1,0 +1,2285 @@
+% Compile with: xelatex <this-file>
+\documentclass[9pt,a4paper]{extarticle}
+\usepackage[UTF8]{ctex}
+\setmainfont{DejaVu Serif}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage{graphicx,booktabs,longtable,array}
+\usepackage{xcolor,hyperref,tcolorbox,enumitem,float}
+\tcbuselibrary{breakable,skins}
+\hypersetup{colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black}
+\setlist{nosep,leftmargin=2em}
+\linespread{1}\selectfont
+\setlength{\parskip}{0.35em plus 0.1em minus 0.1em}
+\newtcolorbox{explanationbox}[1][]{breakable,colback=yellow!5,colframe=orange!65!black,title={【讲义讲解】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{annotationbox}[2][]{breakable,colback=blue!3,colframe=blue!55!black,title={【#2】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{referencebox}[1][]{breakable,colback=green!3,colframe=green!45!black,title={【参考说明】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newcommand{\SourceAnchor}[1]{\hypertarget{#1}{}}
+\input{formal_blocks.tex}
+\begin{document}
+\ifdefined\RLBookMaster\else
+\title{第 2--4 章：生成模型与线性函数逼近}
+\author{}
+\date{}
+\maketitle
+\input{copyright_notice.tex}
+\tableofcontents
+\fi
+
+\setcounter{section}{1}
+\SourceAnchor{src-c02-chapter}
+\section{生成模型下的样本复杂度}
+本章开始研究表格型强化学习中的样本复杂度。我们提出一个极小极大问题：给定问题维度 \((|\mathcal S|,|\mathcal A|)\)、精度目标 \(\epsilon\)、失败概率 \(\delta\)，以及有效时域（有限时域 MDP 中的 \(H\)，或折扣 MDP 中的 \((1-\gamma)^{-1}\)），需要多少次转移采样，才能够：\((i)\) 估计最优动作价值函数 \(Q^\star\)，或 \((ii)\) 输出一个性能距离最优至多为 \(\epsilon\) 的策略？
+
+
+全章在生成模型设置下工作：给定任意状态—动作对 \((s,a)\)，我们可以查询模拟器，得到一个独立同分布的样本 \(s'\sim P(\cdot\mid s,a)\) 以及奖励。为清晰起见，假设奖励是确定性的。这个假设通常并不严格，因为表格设置中的主要统计难点是学习转移模型 \(P\)；允许奖励随机只会改变常数，并可吸收到后文出现的方差项中。
+
+
+我们的第一个问题是：为了近最优地行动，是否必须学习一个准确的世界模型？转移核有 \(|\mathcal S|^2|\mathcal A|\) 个参数，因此朴素的“先学习 \(P\)、再规划”直觉似乎暗示需要大约 \(|\mathcal S|^2|\mathcal A|\) 次观测转移。本章的一个主要结论是，这一直觉过于悲观：在生成模型下，可以用次线性于模型大小的样本数计算近最优策略；除去时域和对数因子，规模按 \(|\mathcal S||\mathcal A|\) 而不是 \(|\mathcal S|^2|\mathcal A|\) 缩放。
+
+
+第二个同样重要的问题是：时域很长时应如何理解精度？在折扣问题中，价值自然处在 \(1/(1-\gamma)\) 的尺度上，因此加性误差 \(\epsilon\) 必须相对于该尺度理解。更重要的是，一步误差可能随时间累积；回忆矩阵恒等式
+
+
+
+\[
+Q^\pi=(I-\gamma P^\pi)^{-1}r,
+\]
+
+
+
+它说明当 \(\gamma\uparrow1\) 时，有效时域增长，从一步量到长期价值的映射越来越敏感。本章要回答：为了在 \(Q^\star\) 或所学策略的价值上达到给定的相对精度，正确的有效时域依赖是什么？能否避免最坏情况误差传播所带来的额外“时域放大”因子？
+
+
+\subsection{预热：朴素的基于模型方法}
+作为预热，我们分析生成模型设置下最朴素的基于模型策略。对每个状态—动作对 \((s,a)\) 查询模拟器 \(N\) 次，构造准确的经验转移核 \(\widehat P\)，用它替换 \(P\) 得到经验 MDP \(\widehat M\)，然后在 \(\widehat M\) 中规划。
+
+
+具体地，对每个 \((s,a)\) 查询模拟器 \(N\) 次。令 \(\operatorname{count}(s',s,a)\) 为这 \(N\) 个样本转移到 \(s'\) 的次数，定义
+
+
+
+\[
+\widehat P(s'\mid s,a):=\frac{\operatorname{count}(s',s,a)}{N}.
+\]
+
+
+
+模拟器调用总数是 \(|\mathcal S||\mathcal A|N\)。与第 1 章一样，也把 \(P\) 和 \(\widehat P\) 看成大小为 \(|\mathcal S||\mathcal A|\times|\mathcal S|\) 的矩阵。
+
+
+由于转移核有 \(|\mathcal S|^2|\mathcal A|\) 个参数，人们可能预期大约 \(|\mathcal S|^2|\mathcal A|\) 次观测转移就足以学习一个全局准确的模型。下一个命题证实这一点，并说明这种全局模型准确性同时蕴含对所有策略的统一价值准确性，因而也蕴含在 \(\widehat M\) 中近最优规划。
+
+
+\begin{bookobject}{Proposition}{2.1}{命题 2.1}
+存在绝对常数 \(c\)，使得下述结论成立。固定 \(\epsilon\in(0,(1-\gamma)^{-1}]\) 和 \(\delta\in(0,1)\)。假设每个状态—动作对采集 \(N\) 个样本，且
+
+
+
+\[
+|\mathcal S||\mathcal A|N\ge \frac{c}{(1-\gamma)^4}\cdot\frac{|\mathcal S|^2|\mathcal A|\log(c|\mathcal S||\mathcal A|/\delta)}{\epsilon^2}.
+\]
+
+
+
+等价地，\(N\ge c|\mathcal S|\log(c|\mathcal S||\mathcal A|/\delta)/((1-\gamma)^4\epsilon^2)\)。则以至少 \(1-\delta\) 的概率，下列结论同时成立：
+
+
+\begin{itemize}
+\item 模型准确性：\(\displaystyle\max_{s,a}\|P(\cdot\mid s,a)-\widehat P(\cdot\mid s,a)\|_1\le(1-\gamma)^2\epsilon\)。\item 统一价值准确性： 对所有平稳策略 \(\pi\)，\(\displaystyle\|Q^\pi-\widehat Q^\pi\|_\infty\le\epsilon\)。\item 近最优规划： 若 \(\widehat\pi^\star\) 是 \(\widehat M\) 中的最优策略，则 \(\displaystyle\|\widehat Q^\star-Q^\star\|_\infty\le\epsilon\)，并且 \(\displaystyle\|Q^{\widehat\pi^\star}-Q^\star\|_\infty\le2\epsilon\)。\end{itemize}
+
+\end{bookobject}
+在证明命题 2.1 前，记录两个基本引理。
+
+\begin{explanationbox}[完整模型为何样本代价高？]
+若要求每一行 \(\widehat P(\cdot\mid s,a)\) 在 \(\ell_1\) 意义下准确，就要同时估计 \(|\mathcal S|\) 个后继状态概率；这给每个 \((s,a)\) 带来一个 \(|\mathcal S|\) 因子。该基线保证所有平稳策略的价值同时准确，因而比“只求一个近最优策略”更强。后续分析直接控制 \((P-\widehat P)V\) 这样的方向性误差，而非恢复每个概率坐标；这解释了为什么近最优规划可以避免完整模型学习的代价。\textbf{易错点。} 并非模型参数消失，而是决策不必辨认所有参数。
+\end{explanationbox}
+
+\begin{bookobject}{Lemma}{2.2}{引理 2.2（模拟引理）}
+对任意平稳策略 \(\pi\)，
+
+
+
+\[
+Q^\pi-\widehat Q^\pi=\gamma(I-\gamma\widehat P^\pi)^{-1}(P-\widehat P)V^\pi.
+\]
+\end{bookobject}
+
+\begin{annotationbox}[模拟引理的三段式误差传播]{公式解读}
+右端依次由三部分组成：\((P-\widehat P)V^\pi\) 是一步预测偏差，\((I-\gamma\widehat P^\pi)^{-1}\) 沿经验策略动力学传播该偏差，\(\gamma\) 表示误差从下一步才开始影响回报。这里被模型误差作用的是一个价值方向，而非整个转移向量；这正是后续摆脱逐行 \(\ell_1\) 模型估计的入口。注意 resolvent 使用 \(\widehat P^\pi\)，而价值使用真实 \(V^\pi\)，随意把二者都换成经验量会产生额外误差项。
+\end{annotationbox}
+
+证明。 使用 \(Q^\pi=(I-\gamma P^\pi)^{-1}r\)（式 (1.2)）以及经验 MDP 中的对应恒等式，
+
+
+
+\[
+\begin{aligned}
+Q^\pi-\widehat Q^\pi
+&=(I-\gamma P^\pi)^{-1}r-(I-\gamma\widehat P^\pi)^{-1}r\\
+&=(I-\gamma\widehat P^\pi)^{-1}\big[(I-\gamma\widehat P^\pi)-(I-\gamma P^\pi)\big](I-\gamma P^\pi)^{-1}r\\
+&=\gamma(I-\gamma\widehat P^\pi)^{-1}(P^\pi-\widehat P^\pi)Q^\pi.
+\end{aligned}
+\]
+
+
+
+最后，\((P^\pi Q^\pi)(s,a)=\mathbb E_{s'\sim P(\cdot\mid s,a)}[V^\pi(s')]\)，对 \(\widehat P\) 也同理。因此 \((P^\pi-\widehat P^\pi)Q^\pi=(P-\widehat P)V^\pi\)，引理得证。
+
+
+
+\begin{bookobject}{Lemma}{2.3}{引理 2.3}
+对任意平稳策略 \(\pi\) 和任意 \(v\in\mathbb R^{|\mathcal S||\mathcal A|}\)，
+
+
+
+
+\[
+\|(I-\gamma P^\pi)^{-1}v\|_\infty\le\frac{1}{1-\gamma}\|v\|_\infty.
+\]
+\end{bookobject}
+
+\begin{annotationbox}[\((1-\gamma)^{-1}\) 是最坏情况传播长度]{直观理解}
+resolvent 展开为 \(\sum_{t\ge0}\gamma^t(P^\pi)^t\)。行随机矩阵在 \(\ell_\infty\) 范数下不放大向量，因此最坏情况下每一期误差同号累积，总权重恰为 \((1-\gamma)^{-1}\)。这是保守上界：若误差在轨迹上抵消或只出现在低访问区域，实际传播可以更小，方差敏感分析正是利用这种结构。
+\end{annotationbox}
+
+证明。 令 \(w=(I-\gamma P^\pi)^{-1}v\)，于是 \(v=(I-\gamma P^\pi)w=w-\gamma P^\pi w\)。因此
+
+
+
+\[
+\|v\|_\infty\ge\|w\|_\infty-\gamma\|P^\pi w\|_\infty\ge(1-\gamma)\|w\|_\infty,
+\]
+
+
+
+其中使用了 \(P^\pi\) 行随机，所以 \(\|P^\pi w\|_\infty\le\|w\|_\infty\)。整理即得结论。
+
+
+证明命题 2.1。 先证明模型准确性。固定 \((s,a)\)。由命题 A.8（取 \(d=|\mathcal S|\) 且使用 \(N\) 个样本），以至少 \(1-\delta'\) 的概率，
+
+
+
+\[
+\|P(\cdot\mid s,a)-\widehat P(\cdot\mid s,a)\|_1\le c\sqrt{\frac{|\mathcal S|\log(c/\delta')}{N}}.
+\]
+
+
+
+对全部 \(|\mathcal S||\mathcal A|\) 个状态—动作对作并合界，并取 \(\delta'=\delta/(|\mathcal S||\mathcal A|)\)，以至少 \(1-\delta\) 的概率有
+
+
+
+\[
+\max_{s,a}\|P(\cdot\mid s,a)-\widehat P(\cdot\mid s,a)\|_1
+\le c\sqrt{\frac{|\mathcal S|\log(c|\mathcal S||\mathcal A|/\delta)}{N}}.
+\]
+
+
+
+由命题中的 \(N\) 下界，右端不超过 \((1-\gamma)^2\epsilon\)，第一条得证。
+
+
+现在证明统一价值准确性。固定任意平稳策略 \(\pi\)。由引理 2.2 和引理 2.3，
+
+
+
+\[
+\begin{aligned}
+\|Q^\pi-\widehat Q^\pi\|_\infty
+&\le\frac{\gamma}{1-\gamma}\|(P-\widehat P)V^\pi\|_\infty\\
+&\le\frac{\gamma}{1-\gamma}\max_{s,a}\|P(\cdot\mid s,a)-\widehat P(\cdot\mid s,a)\|_1\|V^\pi\|_\infty.
+\end{aligned}
+\]
+
+
+
+由于奖励在 \([0,1]\) 中，\(\|V^\pi\|_\infty\le(1-\gamma)^{-1}\)。故在上述模型准确性事件上，对所有 \(\pi\) 同时有
+
+
+
+\[
+\|Q^\pi-\widehat Q^\pi\|_\infty
+\le\frac{\gamma}{(1-\gamma)^2}\max_{s,a}\|P-\widehat P\|_1
+\le\frac{\gamma}{(1-\gamma)^2}(1-\gamma)^2\epsilon\le\epsilon.
+\]
+
+
+
+最后证明近最优规划。利用 \(|\sup_x f(x)-\sup_xg(x)|\le\sup_x|f(x)-g(x)|\)，对每个 \((s,a)\)，
+
+
+
+\[
+|\widehat Q^\star(s,a)-Q^\star(s,a)|
+=\left|\sup_\pi\widehat Q^\pi(s,a)-\sup_\pi Q^\pi(s,a)\right|
+\le\sup_\pi|\widehat Q^\pi(s,a)-Q^\pi(s,a)|\le\epsilon.
+\]
+
+
+
+取最大值得 \(\|\widehat Q^\star-Q^\star\|_\infty\le\epsilon\)。又因 \(\widehat\pi^\star\) 在 \(\widehat M\) 中最优，\(\widehat Q^{\widehat\pi^\star}=\widehat Q^\star\)。所以
+
+
+
+\[
+\|Q^{\widehat\pi^\star}-Q^\star\|_\infty
+\le\|Q^{\widehat\pi^\star}-\widehat Q^{\widehat\pi^\star}\|_\infty+\|\widehat Q^\star-Q^\star\|_\infty
+\le\epsilon+\epsilon=2\epsilon.
+\]
+
+
+
+预热方法说明了什么，以及它为什么不是全部答案。命题 2.1 给出了一个很强的保证：准确学习处处的 \(\widehat P\)，即可同时保证每个策略的 \(\widehat Q^\pi\) 都接近 \(Q^\pi\)。但规划并不需要这种保证；为了近最优行动，只需识别一个近最优策略，或把 \(Q^\star\) 估计得足够好以恢复一个近最优策略。统一保证的代价是必须把每个转移分布在 \(\ell_1\) 中估计得很准，从而产生 \(|\mathcal S|^2|\mathcal A|\) 的样本需求。
+
+
+本章余下部分考察只针对规划所需内容时会发生什么。在生成模型下，所需样本数可以显著降低：估计 \(Q^\star\) 和寻找近最优策略的 minimax 样本数，除去时域和对数因子，按 \(|\mathcal S||\mathcal A|\) 而不是 \(|\mathcal S|^2|\mathcal A|\) 缩放。这是强化学习中“无需学习世界模型也能近最优行动”的第一个具体体现。
+
+
+
+\subsection{次线性样本复杂度}
+预热中我们获得了所有策略的统一价值准确性，这实际上要求以 \(\ell_1\) 精度学习每个 \(P(\cdot\mid s,a)\)，因此产生 \(|\mathcal S|^2|\mathcal A|\) 的规模。然而规划不需要逼近每个策略的价值；更自然的目标是最优价值函数 \(Q^\star\) 和近最优策略。
+
+
+本节始终用
+
+
+
+\[
+\#\text{ samples from generative model}=|\mathcal S||\mathcal A|N
+\]
+
+
+
+表示样本规模，其中 \(N\) 是每个状态—动作对的模拟器调用次数。先给出一个粗糙但有启发性的界，它已经展示了对模型参数数目的次线性依赖。
+
+
+\begin{bookobject}{Proposition}{2.4}{命题 2.4（粗价值界）}
+固定 \(\delta\in(0,1)\)。以至少 \(1-\delta\) 的概率，
+
+
+
+
+\[
+\|Q^\star-\widehat Q^\star\|_\infty\le\Delta_{\delta,N},\qquad
+\|Q^\star-\widehat Q^{\pi^\star}\|_\infty\le\Delta_{\delta,N},
+\]
+
+
+
+其中
+
+
+
+\[
+\Delta_{\delta,N}:=\frac{\gamma}{(1-\gamma)^2}\sqrt{\frac{2\log(2|\mathcal S||\mathcal A|/\delta)}{N}}.
+\]
+
+
+
+\end{bookobject}
+第一条给出估计 \(Q^\star\) 的次线性速率。要把价值估计误差转成策略保证，一个通用但有些悲观的方法是使用 Q 误差放大引理（引理 1.11）：因为 \(\widehat\pi^\star\) 关于 \(\widehat Q^\star\) 贪心（平局确定性打破），
+
+
+
+\[
+\|V^\star-V^{\widehat\pi^\star}\|_\infty\le\frac{2}{1-\gamma}\|\widehat Q^\star-Q^\star\|_\infty\le\frac{2}{1-\gamma}\Delta_{\delta,N}.
+\]
+
+
+
+等价地，由 \(Q^\pi(s,a)=r(s,a)+\gamma\mathbb E[V^\pi(s')\mid s,a]\)，还有
+
+
+
+\[
+\|Q^\star-Q^{\widehat\pi^\star}\|_\infty\le\gamma\|V^\star-V^{\widehat\pi^\star}\|_\infty\le\frac{2\gamma}{1-\gamma}\Delta_{\delta,N}.
+\]
+
+
+
+
+命题 2.4 已经显示估计 \(Q^\star\) 至 \(\epsilon\) 需要
+
+
+
+\[
+N\gtrsim\frac{1}{(1-\gamma)^4}\frac{\log(|\mathcal S||\mathcal A|/\delta)}{\epsilon^2}.
+\]
+
+
+
+若再用一般的 Q 到策略界来保证 \(\widehat\pi^\star\) 的价值距离最优至多为 \(\epsilon\)，同一路径会引入一个额外的 \(1/(1-\gamma)\)，得到
+
+
+
+\[
+N\gtrsim\frac{1}{(1-\gamma)^6}\frac{\log(|\mathcal S||\mathcal A|/\delta)}{\epsilon^2}.
+\]
+
+
+
+这个额外的时域代价是最坏情况误差传播的产物。本章后面的精细分析将避免它：价值估计与近最优规划最终具有相同的有效时域依赖（差一个常数和对数因子）。现在开始证明。首先给出一个贯穿本章的、面向规划的比较引理。
+
+\begin{explanationbox}[粗界为什么损失额外的有效时域因子]
+Hoeffding 界只使用 \(0\le V^\star\le(1-\gamma)^{-1}\) 的取值范围，所以一步经验均值误差约为 \((1-\gamma)^{-1}N^{-1/2}\)。模拟引理再乘一个 resolvent 因子 \((1-\gamma)^{-1}\)，得到约 \((1-\gamma)^{-2}N^{-1/2}\) 的价值误差。这个推导把所有状态都按最大可能波动处理，没有利用回报方差沿轨迹受 Bellman 结构约束；后续 Bernstein 分析正是收回一个有效时域因子的关键。
+\end{explanationbox}
+
+\begin{bookobject}{Lemma}{2.5}{引理 2.5（逐分量界）}
+令 \(\pi^\star\) 为 \(M\) 中的最优策略，\(\widehat\pi^\star\) 为 \(\widehat M\) 中的最优策略。则逐分量有
+
+
+
+
+\[
+Q^\star-\widehat Q^\star\le\gamma(I-\gamma\widehat P^{\pi^\star})^{-1}(P-\widehat P)V^\star,
+\]
+
+
+
+
+\[
+Q^\star-\widehat Q^\star\ge\gamma(I-\gamma\widehat P^{\widehat\pi^\star})^{-1}(P-\widehat P)V^\star.
+\]
+\end{bookobject}
+
+\begin{annotationbox}[为什么需要上下两个不同策略]{易错点}
+比较 \(Q^\star\) 与 \(\widehat Q^\star\) 时，上偏差自然沿真实最优策略 \(\pi^\star\) 展开，下偏差则沿经验最优策略 \(\widehat\pi^\star\) 展开。若强行只用一个策略，两侧 Bellman 最优性不等式的方向将无法同时成立。引理给的是逐分量单侧控制，并不是先验的绝对值等式。
+\end{annotationbox}
+
+证明。 对确定性策略 \(\pi\)，在经验 MDP \(\widehat M\) 中定义 Bellman 评估算子
+
+
+
+\[
+(\widehat T^\pi Q)(s,a):=r(s,a)+\gamma\sum_{s'}\widehat P(s'\mid s,a)Q(s',\pi(s')).
+\]
+
+
+
+其唯一固定点是 \(\widehat Q^\pi\)。
+
+
+先证上界。因为 \(\widehat\pi^\star\) 在 \(\widehat M\) 中最优，\(\widehat Q^\star=\widehat Q^{\widehat\pi^\star}\ge\widehat Q^{\pi^\star}\)，所以
+
+
+
+\[
+Q^\star-\widehat Q^\star\le Q^\star-\widehat Q^{\pi^\star}.
+\]
+
+
+
+由于 \(\widehat Q^{\pi^\star}\) 是 \(\widehat T^{\pi^\star}\) 的固定点，精确恒等式为
+
+
+
+\[
+Q^\star-\widehat Q^{\pi^\star}=(I-\gamma\widehat P^{\pi^\star})^{-1}(Q^\star-\widehat T^{\pi^\star}Q^\star).
+\]
+
+
+
+使用 \(Q^\star=r+\gamma PV^\star\) 以及 \(\pi^\star\) 关于 \(Q^\star\) 贪心，即 \(Q^\star(s,\pi^\star(s))=V^\star(s)\)，有
+
+
+
+\[
+(\widehat T^{\pi^\star}Q^\star)(s,a)=r(s,a)+\gamma\mathbb E_{s'\sim\widehat P(\cdot\mid s,a)}[Q^\star(s',\pi^\star(s'))]
+=r(s,a)+\gamma\mathbb E_{s'\sim\widehat P(\cdot\mid s,a)}[V^\star(s')].
+\]
+
+
+
+因此 \(Q^\star-\widehat T^{\pi^\star}Q^\star=\gamma(P-\widehat P)V^\star\)，合并即得第一条不等式。
+
+
+再证下界。由于 \(\widehat Q^\star=\widehat Q^{\widehat\pi^\star}\) 是 \(\widehat T^{\widehat\pi^\star}\) 的固定点，同理
+
+
+
+\[
+Q^\star-\widehat Q^\star=(I-\gamma\widehat P^{\widehat\pi^\star})^{-1}(Q^\star-\widehat T^{\widehat\pi^\star}Q^\star).
+\]
+
+
+
+对任意 \((s,a)\)，
+
+
+
+\[
+\begin{aligned}
+&Q^\star(s,a)-(\widehat T^{\widehat\pi^\star}Q^\star)(s,a)\\
+&=\gamma\mathbb E_{P}[V^\star(s')]-\gamma\mathbb E_{\widehat P}[Q^\star(s',\widehat\pi^\star(s'))]\\
+&\ge\gamma\mathbb E_{P}[V^\star(s')]-\gamma\mathbb E_{\widehat P}[V^\star(s')]\\
+&=\gamma((P-\widehat P)V^\star)(s,a),
+\end{aligned}
+\]
+
+
+
+其中用了 \(Q^\star(s',\widehat\pi^\star(s'))\le\max_{a'}Q^\star(s',a')=V^\star(s')\)。矩阵 \((I-\gamma\widehat P^{\widehat\pi^\star})^{-1}\) 的元素非负，因此左乘保持逐分量不等式，得到第二条结论。
+
+
+证明命题 2.4。 首先，对 \(\pi^\star\) 应用引理 2.2 和引理 2.3，得到
+
+
+
+\[
+\|Q^\star-\widehat Q^{\pi^\star}\|_\infty
+=\|Q^{\pi^\star}-\widehat Q^{\pi^\star}\|_\infty
+\le\frac{\gamma}{1-\gamma}\|(P-\widehat P)V^\star\|_\infty.
+\]
+
+
+
+其次，引理 2.5 给出
+
+
+
+\[
+|Q^\star-\widehat Q^\star|\le\gamma\max\{(I-\gamma\widehat P^{\pi^\star})^{-1},(I-\gamma\widehat P^{\widehat\pi^\star})^{-1}\}|(P-\widehat P)V^\star|,
+\]
+
+
+
+其中最大值和绝对值逐分量理解。因此再次使用引理 2.3，
+
+
+
+\[
+\|Q^\star-\widehat Q^\star\|_\infty\le\frac{\gamma}{1-\gamma}\|(P-\widehat P)V^\star\|_\infty.
+\]
+
+
+
+还需控制最后一项。固定 \((s,a)\)，令 \(s'_1,\ldots,s'_N\sim P(\cdot\mid s,a)\) 为形成 \(\widehat P(\cdot\mid s,a)\) 的模拟器样本。则
+
+
+
+\[
+\mathbb E_{\widehat P}[V^\star(s')]=\frac1N\sum_{i=1}^NV^\star(s'_i),
+\]
+
+
+
+而 \(\mathbb E_P[V^\star(s')]\) 是真实期望。因为 \(0\le V^\star\le(1-\gamma)^{-1}\)，Hoeffding 不等式给出
+
+
+
+\[
+\Pr\left(\left|\mathbb E_{\widehat P(\cdot\mid s,a)}[V^\star]-\mathbb E_{P(\cdot\mid s,a)}[V^\star]\right|\ge\frac1{1-\gamma}\sqrt{\frac{2\log(2|\mathcal S||\mathcal A|/\delta)}{N}}\right)\le\frac{\delta}{|\mathcal S||\mathcal A|}.
+\]
+
+
+
+对全部 \((s,a)\) 作并合界，以至少 \(1-\delta\) 的概率，
+
+
+
+\[
+\|(P-\widehat P)V^\star\|_\infty\le\frac1{1-\gamma}\sqrt{\frac{2\log(2|\mathcal S||\mathcal A|/\delta)}{N}}.
+\]
+
+
+
+代入前两组不等式，就得到所述的 \(\Delta_{\delta,N}\) 和两条结论。
+
+
+
+\subsection{极小极大最优样本复杂度（以及基于模型的方法）}
+现在陈述生成模型设置下的 minimax 最优样本复杂度（差对数因子）。主要信息是：一个简单的基于模型方法——从样本估计 \(\widehat P\)，再在经验 MDP 中规划——就能达到关于 \(|\mathcal S||\mathcal A|\)、\(\epsilon\) 和 \((1-\gamma)\) 的最优依赖。
+
+
+\subsubsection{折扣情形}
+
+上界。 下一个定理把第 2.4 节精细分析的主要定量结论整理成清晰的样本复杂度陈述。
+
+
+\begin{bookobject}{Theorem}{2.6}{定理 2.6（minimax 上界：折扣情形）}
+存在绝对常数 \(c\)。固定 \(\delta\in(0,1)\)，对每个状态—动作对从生成模型采集 \(N\) 个独立样本，因此总样本数为 \(|\mathcal S||\mathcal A|N\)。令 \(\widehat\pi^\star\) 和 \(\widehat Q^\star\) 分别为经验 MDP \(\widehat M\) 中的最优策略和最优 Q 函数。
+
+
+
+\begin{itemize}
+\item 
+价值估计： 若 \(\epsilon\le1\) 且
+
+
+
+\[
+|\mathcal S||\mathcal A|N\ge\frac{c|\mathcal S||\mathcal A|}{(1-\gamma)^3}\cdot\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{\epsilon^2},
+\]
+
+
+
+则以至少 \(1-\delta\) 的概率，\(\|\widehat Q^\star-Q^\star\|_\infty\le\epsilon\)。
+
+\item 
+近最优规划： 若 \(\epsilon\le1/\sqrt{1-\gamma}\)，且满足同一条样本条件，则以至少 \(1-\delta\) 的概率，\(\|Q^{\widehat\pi^\star}-Q^\star\|_\infty\le\epsilon\)。
+
+\end{itemize}
+
+\end{bookobject}
+这里只证明定理 2.6 的价值估计保证；规划保证更微妙。若黑箱地使用引理 1.11，会多损失一个 \(1/(1-\gamma)\)，这就是此前讨论的“时域放大”现象。第二条结论说明，通过精细的方差敏感论证，可以避免这种放大。第 2.5 节还会讨论使用不同算法改善技术性“预热”精度限制的结果。
+
+
+下界。 下一个定理给出匹配的 minimax 下界（同样差对数因子）。若估计器 \(\mathcal A\) 从生成模型样本出发，以至少 \(1-\delta\) 的概率输出满足 \(\|\widehat Q^\star-Q^\star\|_\infty\le\epsilon\) 的 \(\widehat Q^\star\)，称它在 MDP \(M\) 上是 \((\epsilon,\delta)\)-good 的。
+
+\begin{annotationbox}[读取 minimax 样本复杂度时应固定误差尺度]{公式解读}
+价值范围为 \((1-\gamma)^{-1}\)，所以同一个数值 \(\epsilon\) 在不同 \(\gamma\) 下代表不同相对精度。定理中的主阶应同时读取为状态—动作规模、精度 \(\epsilon^{-2}\) 与有效时域的乘积；对数项来自高概率并合控制。该上界假设可对每个 \((s,a)\) 独立查询，不能直接移植到轨迹交互或离线数据，因为后两者还需支付到达或覆盖代价。
+\end{annotationbox}
+
+\begin{bookobject}{Theorem}{2.7}{定理 2.7（minimax 下界：折扣情形）}
+存在绝对常数 \(\epsilon_0\in(0,1)\)、\(\delta_0\in(0,1)\)、\(c>0\) 以及一类 MDP \(\mathcal M\)，使得对所有 \(\epsilon\in(0,\epsilon_0)\) 和 \(\delta\in(0,\delta_0)\)，任何在每个 \(M\in\mathcal M\) 上 \((\epsilon,\delta)\)-good 的算法 \(\mathcal A\) 都必须使用至少
+
+
+
+
+\[
+\#\text{ samples from generative model}\ge\frac{c|\mathcal S||\mathcal A|}{(1-\gamma)^3}\cdot\frac{\log(c/\delta)}{\epsilon^2}.
+\]
+
+
+
+换言之，基于模型方法关于 \(|\mathcal S||\mathcal A|\)、\((1-\gamma)\) 和 \(\epsilon\) 的依赖达到 minimax 最优（差对数因子）。
+
+
+理解时域依赖。 在折扣问题中校准目标精度很有帮助。因为奖励在 \([0,1]\) 中，\(\|Q^\star\|_\infty\le1/(1-\gamma)\)，所以大小为 \(\epsilon/(1-\gamma)\) 的加性误差对应于以 \(\epsilon\) 为尺度的相对精度。等价地，定义归一化价值函数 \(\bar Q^\pi:=(1-\gamma)Q^\pi\)，则 \(\|\bar Q^\pi\|_\infty\le1\)，而要求 \(\bar Q\) 的加性误差为 \(\epsilon\)，等同于要求 \(Q\) 的加性误差为 \(\epsilon/(1-\gamma)\)。
+
+
+将这种归一化代入定理 2.6，并忽略对数因子和轻微的技术性 \(\epsilon\) 限制，对 \(\bar Q^\star\) 做常精度估计的 minimax 样本复杂度为
+
+
+
+\[
+\#\text{ samples}\approx\frac{|\mathcal S||\mathcal A|}{1-\gamma}\cdot\frac1{\epsilon^2}.
+\]
+
+
+
+因此在归一化后，有效时域的依赖本质上是线性的；未归一化界中额外的 \((1-\gamma)^{-1}\) 幂，主要是在计入 \(Q^\star\) 本身随 \((1-\gamma)^{-1}\) 增长这一事实。
+\end{bookobject}
+
+\begin{annotationbox}[下界的量词决定它能排除什么]{易错点}
+minimax 下界断言：对任意算法，都存在某个困难 MDP 迫使其使用足够多样本；它并不声称每个 MDP 都困难，也不排除利用额外结构获得更快速度。常数范围 \(\epsilon<\epsilon_0\)、\(\delta<\delta_0\) 是结论的一部分。比较上下界时只能比较共同参数区间与共同采样模型。
+\end{annotationbox}
+
+\subsubsection{有限时域设置}
+
+回忆第 1.2 节的有限时域（时间依赖）MDP 模型，其时域为 \(H\)，转移核为 \(\{P_h\}_{h=0}^{H-1}\)。在生成模型设置下，可以查询任意三元组 \((s,a,h)\)，并得到独立样本 \(s'\sim P_h(\cdot\mid s,a)\) 以及奖励 \(r_h(s,a)\)；为简单起见，奖励仍视为确定性。
+
+
+考虑自然的 plug-in 基于模型估计器：对每个 \((s,a,h)\) 抽取 \(N\) 个独立样本，形成经验转移核 \(\widehat P_h(\cdot\mid s,a)\)。因此总样本数为
+
+
+
+\[
+\#\text{ samples from generative model}=H|\mathcal S||\mathcal A|N.
+\]
+
+
+
+下面直接陈述性能保证，不给出证明。
+
+
+上界。 下一个定理给出在经验 MDP 中规划的高概率误差界。
+
+
+
+\begin{bookobject}{Theorem}{2.8}{定理 2.8（基于模型的规划：有限时域）}
+存在绝对常数 \(c\)，使得对任意 \(\delta\in(0,1)\)，以至少 \(1-\delta\) 的概率，
+
+
+
+
+\[
+\|Q_0^\star-\widehat Q_0^\star\|_\infty
+\le cH\sqrt{\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{N}}
++cH\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{N},
+\]
+
+
+
+并且若 \(\widehat\pi^\star\) 是经验 MDP 中的最优策略，则
+
+
+
+\[
+\|Q_0^\star-Q_0^{\widehat\pi^\star}\|_\infty
+\le cH\sqrt{\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{N}}
++cH\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{N}.
+\]
+
+
+
+等价地，忽略低阶项，若要达到 \(\|Q_0^\star-\widehat Q_0^\star\|_\infty\le\epsilon\) 或 \(\|Q_0^\star-Q_0^{\widehat\pi^\star}\|_\infty\le\epsilon\)，只要
+
+
+
+\[
+N\gtrsim\frac{H^2}{\epsilon^2}\log\frac{|\mathcal S||\mathcal A|}{\delta},
+\]
+
+
+
+或者等价地
+
+
+
+\[
+\#\text{ samples from generative model}\gtrsim\frac{H^3|\mathcal S||\mathcal A|}{\epsilon^2}\log\frac{|\mathcal S||\mathcal A|}{\delta}.
+\]
+
+
+\end{bookobject}
+
+有限时域中 \(H\) 的形式看起来不同于折扣情形，但若不指定如何把 \(\gamma\) 映射为有效时域，就不能直接比较。一个粗略对应是 \(H\asymp(1-\gamma)^{-1}\)；在这一启发式对应下，主导阶依赖在常数和对数因子意义下相符。
+
+
+下界。 在与定理 2.7 相同的 minimax 意义下，上述基于模型速率对生成模型下的有限时域 MDP 也是最优的（差常数和对数因子）。证明略。
+
+\begin{annotationbox}[有限时域中的误差为何按阶段传播]{前后联系}
+折扣 resolvent 在有限时域中被长度至多 \(H\) 的转移乘积之和替代。每层的一步估计误差只能影响更早阶段，因此证明采用反向递推而非固定点论证。把 \((1-\gamma)^{-1}\) 机械替换成 \(H\) 只能提供量纲直觉；精确幂次还取决于阶段方差如何相加，不能仅由最坏情况逐层三角不等式判断。
+\end{annotationbox}
+
+\subsection{分析}
+现在证明定理 2.8 的价值估计保证，即第一条结论。为方便起见，先重述它。
+
+
+\begin{bookobject}{Theorem}{2.9}{定理 2.9（价值估计；定理 2.8 的重述）}
+固定 \(\delta\in(0,1)\)。对适当选择的绝对常数 \(c\)，以至少 \(1-\delta\) 的概率，
+
+
+
+\[
+\|Q^\star-\widehat Q^\star\|_\infty
+\le\gamma\sqrt{\frac{c\log(c|\mathcal S||\mathcal A|/\delta)}{(1-\gamma)^3N}}
++\frac{c\gamma\log(c|\mathcal S||\mathcal A|/\delta)}{(1-\gamma)^3N}.
+\]
+\end{bookobject}
+
+\subsubsection{方差引理}
+
+更尖锐的 \((1-\gamma)\) 依赖来自两个步骤：用方差敏感的 Bernstein 偏差界替代最坏情况的 Hoeffding 型界，然后利用 Bellman 型递推控制方差。
+
+
+对实值函数 \(f\) 和分布 \(D\)，定义
+
+
+
+\[
+\operatorname{Var}_D(f):=\mathbb E_{x\sim D}[f(x)^2]-\left(\mathbb E_{x\sim D}[f(x)]\right)^2.
+\]
+
+
+
+对 \(V\in\mathbb R^{|\mathcal S|}\)，逐分量定义 \(\operatorname{Var}_P(V)\in\mathbb R^{|\mathcal S||\mathcal A|}\)：
+
+
+
+\[
+\operatorname{Var}_P(V)(s,a):=\operatorname{Var}_{P(\cdot\mid s,a)}(V)=\mathbb E_{s'\sim P(\cdot\mid s,a)}[V(s')^2]-\left(\mathbb E_{s'\sim P(\cdot\mid s,a)}[V(s')]\right)^2.
+\]
+
+
+
+等价地（平方按分量理解），
+
+
+
+\[
+\operatorname{Var}_P(V)=P(V^2)-(PV)^2.
+\]
+
+
+
+Bernstein 偏差界。 我们将反复把 Bernstein 不等式用于经验估计 \(\widehat P(\cdot\mid s,a)\)。
+
+
+
+\begin{bookobject}{Lemma}{2.10}{引理 2.10}
+固定 \(\delta\in(0,1)\)。以至少 \(1-\delta\) 的概率，对所有 \((s,a)\) 同时有逐分量不等式
+
+
+
+
+\[
+\left|(P-\widehat P)V^\star\right|
+\le\sqrt{\frac{2\log(2|\mathcal S||\mathcal A|/\delta)}{N}\operatorname{Var}_P(V^\star)}
++\frac{1}{1-\gamma}\frac{2\log(2|\mathcal S||\mathcal A|/\delta)}{3N}\mathbf 1.
+\]
+
+
+
+这里绝对值和不等式逐分量理解，\(\mathbf1\) 是 \(\mathbb R^{|\mathcal S||\mathcal A|}\) 中的全 1 向量。
+\end{bookobject}
+
+\begin{referencebox}[Bernstein 置信半径与 UCB 的共同结构]
+Bernstein 型界由“标准差项 + 取值范围项”组成：高方差状态获得较宽区间，低方差状态则比 Hoeffding 更紧。UCB 算法把同类置信半径直接加到收益估计上以驱动探索；本节没有在线探索，而是把半径送入模拟引理控制规划误差。共同工具是 concentration，差别在于 UCB 同时决定采样位置，本章的生成模型设计已预先固定每个 \((s,a)\) 的样本数。
+\end{referencebox}
+
+证明。 固定 \((s,a)\)，对独立同分布变量 \(V^\star(s'_1),\ldots,V^\star(s'_N)\) 应用 Bernstein 不等式，其中 \(s'_i\sim P(\cdot\mid s,a)\)。由于 \(0\le V^\star\le(1-\gamma)^{-1}\)，变量的取值范围至多为 \((1-\gamma)^{-1}\)，方差项正是 \(\operatorname{Var}_{P(\cdot\mid s,a)}(V^\star)\)。对 \(|\mathcal S||\mathcal A|\) 个状态—动作对作并合界，即得所述形式。
+
+
+余下工作是控制平方根方差如何通过逆 Bellman 算子传播，例如控制 \(\|(I-\gamma\widehat P^\pi)^{-1}\sqrt{\operatorname{Var}_{\widehat P}(\widehat V^\pi)}\|_\infty\)。
+
+
+折扣回报的方差。 对任意 MDP \(M\) 和策略 \(\pi\)，令 \(\Sigma_M^\pi(s,a)\) 为折扣回报的条件方差：
+
+
+
+\[
+\Sigma_M^\pi(s,a):=\mathbb E\left[\left(\sum_{t=0}^{\infty}\gamma^t r(s_t,a_t)-Q_M^\pi(s,a)\right)^2\middle|s_0=s,a_0=a\right],
+\]
+
+
+
+期望取自策略 \(\pi\) 在 \(M\) 中生成的轨迹。由于一步奖励 \(r(s,a)\) 确定，回报中的全部随机性来自未来状态，因此
+
+
+
+\[
+\|\Sigma_M^\pi\|_\infty\le\left(\frac{\gamma}{1-\gamma}\right)^2=\frac{\gamma^2}{(1-\gamma)^2}.
+\]
+
+
+
+下一个引理是 Bellman 一致性的方差版本。
+
+
+
+\begin{bookobject}{Lemma}{2.11}{引理 2.11（\(\Sigma\) 的 Bellman 一致性）}
+对任意 MDP \(M\) 和策略 \(\pi\)，
+
+
+
+\[
+\Sigma_M^\pi=\gamma^2\operatorname{Var}_P(V_M^\pi)+\gamma^2P^\pi\Sigma_M^\pi.\tag{2.1}
+\]
+\end{bookobject}
+
+证明。 这是一个留给读者的练习。把回报写成 \(r(s,a)+\gamma\times\)(未来回报)，再应用全方差公式即可。
+
+\subsection*{【推导补充】引理 2.11 的完整证明}
+令从 \((s_0,a_0)=(s,a)\) 出发的随机折扣回报为 \(G_0\)，并令 \(G_1\) 表示从下一状态—动作对开始的回报，则
+\[
+G_0=r(s,a)+\gamma G_1.
+\]
+奖励在本章中是确定的，因此 \(\operatorname{Var}(G_0)=\gamma^2\operatorname{Var}(G_1)\)。对 \((s_1,a_1)\) 使用全方差公式：
+\[
+\operatorname{Var}(G_1)=
+\operatorname{Var}_{s_1\sim P(\cdot\mid s,a)}\!\bigl(V_M^\pi(s_1)\bigr)
++\mathbb E\!\left[\operatorname{Var}(G_1\mid s_1,a_1)\right].
+\]
+第一项是 \(\operatorname{Var}_P(V_M^\pi)(s,a)\)，第二项是 \((P^\pi\Sigma_M^\pi)(s,a)\)。逐个 \((s,a)\) 合并即得
+\[
+\Sigma_M^\pi=\gamma^2\operatorname{Var}_P(V_M^\pi)+\gamma^2P^\pi\Sigma_M^\pi.
+\]
+若奖励随机，还会多出奖励方差及其与未来回报的协方差；确定奖励条件不能静默删除。
+
+
+现在证明一个把平方根方差转成所需 \((1-\gamma)^{-3/2}\) 缩放的界。
+
+
+
+\begin{bookobject}{Lemma}{2.12}{引理 2.12（偏差的加权和）}
+对任意策略 \(\pi\) 和 MDP \(M\)，
+
+
+
+
+\[
+\left\|(I-\gamma P^\pi)^{-1}\sqrt{\operatorname{Var}_P(V_M^\pi)}\right\|_\infty\le\sqrt{\frac{2}{(1-\gamma)^3}},
+\]
+
+
+
+其中 \(P\) 是 \(M\) 的转移模型。
+\end{bookobject}
+
+\begin{annotationbox}[Jensen 步骤为何能改善时域依赖]{推导补充}
+直接先取最大方差再乘 \((1-\gamma)^{-1}\) 会丢失沿轨迹的结构。证明先把
+\[
+(1-\gamma)(I-\gamma P^\pi)^{-1}
+\]
+视为逐行概率分布，再对凹函数 \(x\mapsto\sqrt{x}\) 应用 Jensen。不等式把“传播后的标准差”转为“传播后的方差之平方根”，随后利用方差 Bellman 方程控制总回报方差。这一步是从最坏情况范围界提升到方差敏感界的核心，而不是纯代数常数优化。
+\end{annotationbox}
+
+证明。 令 \(v:=\operatorname{Var}_P(V_M^\pi)\in\mathbb R^{|\mathcal S||\mathcal A|}\)，它逐项非负。注意 \((1-\gamma)(I-\gamma P^\pi)^{-1}\) 的元素非负且每一行和为 1，所以每一行都是下一个状态—动作对上的概率分布。逐行应用 Jensen 不等式（平方根函数是凹函数），
+
+
+
+\[
+\begin{aligned}
+\|(I-\gamma P^\pi)^{-1}\sqrt v\|_\infty
+&=\frac1{1-\gamma}\|(1-\gamma)(I-\gamma P^\pi)^{-1}\sqrt v\|_\infty\\
+&\le\frac1{1-\gamma}\sqrt{\|(1-\gamma)(I-\gamma P^\pi)^{-1}v\|_\infty}\\
+&=\frac1{\sqrt{1-\gamma}}\sqrt{\|(I-\gamma P^\pi)^{-1}v\|_\infty}.
+\end{aligned}
+\]
+
+
+
+接着，对于任意逐项非负 \(u\)，有
+
+
+
+\[
+\|(I-\gamma P^\pi)^{-1}u\|_\infty\le2\|(I-\gamma^2P^\pi)^{-1}u\|_\infty.
+\]
+
+
+
+把它应用于 \(u=v\)，并使用 (2.1)，得到
+
+
+
+\[
+\|(I-\gamma P^\pi)^{-1}v\|_\infty\le2\|(I-\gamma^2P^\pi)^{-1}v\|_\infty
+=\frac{2}{\gamma^2}\|\Sigma_M^\pi\|_\infty\le\frac{2}{(1-\gamma)^2}.
+\]
+
+
+
+代回上式并开平方即可得到引理结论。
+
+
+最后验证所用不等式。令 \(w=(I-\gamma^2P^\pi)^{-1}u\)，则
+
+
+
+\[
+(I-\gamma P^\pi)^{-1}u=(I-\gamma P^\pi)^{-1}(I-\gamma^2P^\pi)w
+=(1-\gamma)(I-\gamma P^\pi)^{-1}w+\gamma w.
+\]
+
+
+
+取无穷范数，并对第一项使用引理 2.3，
+
+
+
+\[
+\|(I-\gamma P^\pi)^{-1}u\|_\infty
+\le(1-\gamma)\frac1{1-\gamma}\|w\|_\infty+\gamma\|w\|_\infty
+\le2\|w\|_\infty,
+\]
+
+
+
+这正是所需不等式。
+
+
+\subsubsection{完成证明}
+
+下一个引理把 \(P\) 下未知的一步方差与 \(\widehat P\) 下的经验方差联系起来，只差低阶估计项。
+
+
+
+\begin{bookobject}{Lemma}{2.13}{引理 2.13}
+固定 \(\delta\in(0,1)\)。以至少 \(1-\delta\) 的概率，逐分量有
+
+
+
+\[
+\operatorname{Var}_P(V^\star)\le2\operatorname{Var}_{\widehat P}(\widehat V^{\pi^\star})+\Delta'_{\delta,N}\mathbf1,
+\]
+
+
+
+
+\[
+\operatorname{Var}_P(V^\star)\le2\operatorname{Var}_{\widehat P}(\widehat V^\star)+\Delta'_{\delta,N}\mathbf1,
+\]
+
+
+
+其中
+
+
+
+\[
+\Delta'_{\delta,N}:=\frac1{(1-\gamma)^2}\sqrt{\frac{18\log(6|\mathcal S||\mathcal A|/\delta)}{N}}
++\frac1{(1-\gamma)^4}\frac{4\log(6|\mathcal S||\mathcal A|/\delta)}{N}.
+\]
+\end{bookobject}
+
+证明。 以下逐个 \((s,a)\) 证明。写 \((PV^\star)(s,a)=\mathbb E_{s'\sim P(\cdot\mid s,a)}[V^\star(s')]\)。由定义，
+
+
+
+\[
+\begin{aligned}
+\operatorname{Var}_P(V^\star)
+&=P(V^\star)^2-(PV^\star)^2\\
+&=\widehat P(V^\star)^2-(\widehat PV^\star)^2\\
+&\quad+(P-\widehat P)(V^\star)^2-\big[(PV^\star)^2-(\widehat PV^\star)^2\big]\\
+&=\operatorname{Var}_{\widehat P}(V^\star)+(P-\widehat P)(V^\star)^2-\big[(PV^\star)^2-(\widehat PV^\star)^2\big].
+\end{aligned}
+\]
+
+
+
+下面用 Hoeffding 不等式和并合界分别控制最后出现的三类项。第一项 \((P-\widehat P)(V^\star)^2\)：因为 \(0\le V^\star\le(1-\gamma)^{-1}\)，有 \(0\le(V^\star)^2\le(1-\gamma)^{-2}\)，因此以至少 \(1-\delta/3\) 的概率，
+
+
+
+\[
+\|(P-\widehat P)(V^\star)^2\|_\infty\le\frac1{(1-\gamma)^2}\sqrt{\frac{2\log(6|\mathcal S||\mathcal A|/\delta)}{N}}.
+\]
+
+
+
+第二项由 \(x^2-y^2=(x+y)(x-y)\) 得
+
+
+
+\[
+\|(PV^\star)^2-(\widehat PV^\star)^2\|_\infty
+\le\|PV^\star+\widehat PV^\star\|_\infty\|(P-\widehat P)V^\star\|_\infty
+\le\frac2{1-\gamma}\|(P-\widehat P)V^\star\|_\infty.
+\]
+
+
+
+再次由 Hoeffding 和并合界，以至少 \(1-\delta/3\) 的概率，
+
+
+
+\[
+\|(P-\widehat P)V^\star\|_\infty\le\frac1{1-\gamma}\sqrt{\frac{2\log(6|\mathcal S||\mathcal A|/\delta)}{N}},
+\]
+
+
+
+故第二项的范数至多为
+
+
+
+\[
+\frac2{(1-\gamma)^2}\sqrt{\frac{2\log(6|\mathcal S||\mathcal A|/\delta)}{N}}.
+\]
+
+
+
+第三项是 \(\operatorname{Var}_{\widehat P}(V^\star)\)。将 \(V^\star\) 写成 \((V^\star-\widehat V^{\pi^\star})+\widehat V^{\pi^\star}\)，使用 \(\operatorname{Var}(X+Y)\le2\operatorname{Var}(X)+2\operatorname{Var}(Y)\) 以及 \(\operatorname{Var}_{\widehat P}(f)\le\|f\|_\infty^2\)，
+
+
+
+\[
+\operatorname{Var}_{\widehat P}(V^\star)\le2\|V^\star-\widehat V^{\pi^\star}\|_\infty^2+2\operatorname{Var}_{\widehat P}(\widehat V^{\pi^\star}).
+\]
+
+
+
+因为 \(\pi^\star\) 在 \(M\) 中最优，\(V^\star(s)=Q^\star(s,\pi^\star(s))\)，且 \(\widehat V^{\pi^\star}(s)=\widehat Q^{\pi^\star}(s,\pi^\star(s))\)，所以
+
+
+
+\[
+\|V^\star-\widehat V^{\pi^\star}\|_\infty\le\|Q^\star-\widehat Q^{\pi^\star}\|_\infty.
+\]
+
+
+
+应用命题 2.4（失败概率取 \(\delta/3\)），有
+
+
+
+\[
+\|V^\star-\widehat V^{\pi^\star}\|_\infty\le\Delta_{\delta/3,N},\qquad
+2\|V^\star-\widehat V^{\pi^\star}\|_\infty^2\le\frac4{(1-\gamma)^4}\frac{\log(6|\mathcal S||\mathcal A|/\delta)}{N},
+\]
+
+
+
+其中用了 \(\gamma\le1\) 及 \(\Delta_{\delta,N}\) 的定义。
+
+
+对上述三件事作并合界，得到第一条结论。第二条结论完全相同，只需把分解改为 \(V^\star=(V^\star-\widehat V^\star)+\widehat V^\star\)，并使用 \(\|V^\star-\widehat V^\star\|_\infty\le\|Q^\star-\widehat Q^\star\|_\infty\le\Delta_{\delta/3,N}\)。
+
+
+把 Bernstein 偏差界与方差比较结合起来，就得到 \((P-\widehat P)V^\star\) 的方差敏感控制。
+
+
+
+\begin{bookobject}{Corollary}{2.14}{推论 2.14}
+固定 \(\delta\in(0,1)\)。以至少 \(1-\delta\) 的概率，逐分量有
+
+
+
+
+\[
+|(P-\widehat P)V^\star|\le c\sqrt{\frac{\operatorname{Var}_{\widehat P}(\widehat V^{\pi^\star})\log(c|\mathcal S||\mathcal A|/\delta)}{N}}+\Delta''_{\delta,N},
+\]
+
+
+
+
+\[
+|(P-\widehat P)V^\star|\le c\sqrt{\frac{\operatorname{Var}_{\widehat P}(\widehat V^\star)\log(c|\mathcal S||\mathcal A|/\delta)}{N}}+\Delta''_{\delta,N},
+\]
+
+
+
+其中 \(c\) 为绝对常数，且
+
+
+
+\[
+\Delta''_{\delta,N}:=c\left(\frac1{1-\gamma}\right)^{3/4}\left(\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{N}\right)^{3/4}
++\frac{c}{(1-\gamma)^2}\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{N}.
+\]
+\end{bookobject}
+
+\begin{annotationbox}[经验方差替换会产生高阶余项]{公式解读}
+真实方差依赖未知核 \(P\)，算法只能计算经验方差。把二者比较时既要控制二阶矩误差，也要控制均值平方之差，因此会出现不同于主 Bernstein 项的 \(N^{-3/4}\) 或 \(N^{-1}\) 型余项。它们在足够大样本下低于 \(N^{-1/2}\) 主项，但在有限样本实现中不能直接删除；定理的样本下界正用于确保这些余项可被目标精度吸收。
+\end{annotationbox}
+
+证明。 应用引理 2.10，并代入引理 2.13 的方差上界。逐分量使用 \(\sqrt{a+b}\le\sqrt a+\sqrt b\)，把经验方差项与 \(\Delta'_{\delta,N}\) 分开。\(\Delta'_{\delta,N}\) 的平方根产生 \((\log/N)^{3/4}/(1-\gamma)\) 型项和 \(\log/N/(1-\gamma)^2\) 型项；Bernstein 中的加性余项 \(\frac1{1-\gamma}\frac{\log}{N}\) 通过调整常数吸收到显示的 \(\Delta''_{\delta,N}\) 中。
+
+
+
+定理 2.9 的证明。 先处理引理 2.5 的上偏差。使用引理 2.5 的第一条、\((I-\gamma\widehat P^{\pi^\star})^{-1}\) 的单调性以及推论 2.14 的第一条，
+
+
+
+\[
+\begin{aligned}
+\|Q^\star-\widehat Q^\star\|_\infty
+&\le\gamma\left\|(I-\gamma\widehat P^{\pi^\star})^{-1}(P-\widehat P)V^\star\right\|_\infty\\
+&\le c\gamma\sqrt{\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{N}}
+\left\|(I-\gamma\widehat P^{\pi^\star})^{-1}\sqrt{\operatorname{Var}_{\widehat P}(\widehat V^{\pi^\star})}\right\|_\infty\\
+&\quad+\gamma\Delta''_{\delta,N}\|(I-\gamma\widehat P^{\pi^\star})^{-1}\mathbf1\|_\infty.
+\end{aligned}
+\]
+
+
+
+由于 \(\|(I-\gamma\widehat P^{\pi^\star})^{-1}\mathbf1\|_\infty\le(1-\gamma)^{-1}\)，再把 \(\widehat M\) 与策略 \(\pi^\star\) 看成 MDP 和策略（此时 \(P=\widehat P\)、\(V_M^{\pi^\star}=\widehat V^{\pi^\star}\)），应用引理 2.12，
+
+
+
+\[
+\left\|(I-\gamma\widehat P^{\pi^\star})^{-1}\sqrt{\operatorname{Var}_{\widehat P}(\widehat V^{\pi^\star})}\right\|_\infty\le\sqrt{\frac2{(1-\gamma)^3}}.
+\]
+
+
+
+代入并吸收常数，得到
+
+
+
+\[
+\|Q^\star-\widehat Q^\star\|_\infty
+\le c\gamma\sqrt{\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{(1-\gamma)^3N}}
++\frac{c\gamma}{(1-\gamma)^2}\left(\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{N}\right)^{3/4}
++\frac{c\gamma}{(1-\gamma)^3}\frac{\log(c|\mathcal S||\mathcal A|/\delta)}{N}.
+\]
+
+
+
+中间项可以用 \(2ab\le a^2+b^2\) 吸收到另外两项中。令 \(L=\log(c|\mathcal S||\mathcal A|/\delta)/N\)，则
+
+
+
+\[
+\frac1{(1-\gamma)^2}L^{3/4}
+=\frac1{(1-\gamma)^{3/2}}L^{1/2}\cdot\frac1{\sqrt{1-\gamma}}L^{1/4}
+\le\frac1{(1-\gamma)^3}L+\frac1{(1-\gamma)^{3/2}}L^{1/2},
+\]
+
+
+
+调整绝对常数后得到定理所示形式。
+
+
+下偏差完全相同，只需使用引理 2.5 的第二条，把 \(\pi^\star\) 换为 \(\widehat\pi^\star\)，于是得到对 \(\|\widehat Q^\star-Q^\star\|_\infty\) 的同样界。合并上下两侧即得定理 2.9。
+
+
+\subsection{文献备注与进一步阅读}
+生成模型框架（也称 simulator oracle）由 Kearns 和 Singh [1999] 引入；他们证明基于模型和无模型方法的样本复杂度在时域和对数因子意义下相当。Kakade [2003] 给出了与命题 2.4 的“粗”界类似的改进速率。尖锐的价值估计界（定理 2.6 的第一条）归于 Azar 等人 [2013]；第 2.4 节的分析基本遵循他们的技术。
+
+
+关于所学策略 \(\widehat\pi^\star\) 的次优性，朴素分析似乎会产生 \((1-\gamma)^{-1}\) 的误差放大。Sidford 等人 [2018] 首次证明可以避免这一放大，并通过方差缩减的价值迭代算法达到最优速率。随后 Agarwal 等人 [2020c] 说明，朴素的基于模型方法（即 plug-in 估计器）也足以达到这一最优速率（定理 2.6 的第二条）。minimax 下界（定理 2.7）归于 Azar 等人 [2013]。
+
+
+还要注意，本章给出的次优性界要求 \(\epsilon\) 足够小，大致为 \(\epsilon\lesssim1/\sqrt{1-\gamma}\)。Li 等人 [2020] 证明，通过扰动的基于模型算法，在整个有意义的精度范围内（直到 \(\epsilon\approx1/(1-\gamma)\)）都可以达到最优速率。标准的、未扰动的基于模型方法在大 \(\epsilon\) 下是否达到这种最优的非渐近行为，仍是开放问题。
+
+
+最后，本章在没有证明的情况下给出了有限时域设置的最优样本复杂度结果（第 2.3.2 节）。这些结果沿用了 Azar 等人 [2013] 的思路，并利用时间依赖转移矩阵使有限时域中的次优性分析更简单（例如参见 Yin 等人 [2021]）。
+
+
+\SourceAnchor{src-c03-chapter}
+\section{带线性特征的强化学习：何时有效，何时失效？}
+此前讨论的是表格型 MDP；其样本复杂度和计算复杂度随 \(|\mathcal S|\)、\(|\mathcal A|\) 多项式增长。当状态、动作空间很大时，引入特征映射
+
+
+
+\[
+\phi:\mathcal S\times\mathcal A\to\mathbb R^d,
+\qquad f_\theta(s,a)=\theta^\top\phi(s,a)
+\]
+
+
+
+似乎可以把复杂度参数从 \(|\mathcal S||\mathcal A|\) 换成 \(d\)。本章的核心问题是：什么时候线性特征确实带来只依赖 \(\operatorname{poly}(d)\) 的样本复杂度，什么时候它从根本上做不到？
+
+
+正面答案需要结构条件，使强化学习化为一连串条件良好的回归问题。由此可得到不显式依赖 \(|\mathcal S|\)、\(|\mathcal A|\) 的 \(\operatorname{poly}(d,H,1/\epsilon)\) 保证。负面答案是，若只假设某些自然的“线性可实现性”，即使覆盖很好、算法已知特征图，样本复杂度仍可能随时域指数增长。
+
+
+有限时域中，对任意 \(f:\mathcal S\times\mathcal A\to\mathbb R\)，阶段 \(h\) 的 Bellman 最优算子为
+
+
+
+\[
+(T_hf)(s,a):=r_h(s,a)+\mathbb E_{s'\sim P_h(\cdot\mid s,a)}\left[\max_{a'\in\mathcal A}f(s',a')\right].
+\]
+
+
+
+最优动作价值函数满足 \(Q_H^\star\equiv0\) 以及 \(Q_h^\star=T_hQ_{h+1}^\star\)，其中 \(h=H-1,\ldots,0\)。若能准确估计 \(Q_{h+1}^\star\)，就可以形成目标 \(T_h\widehat Q_{h+1}\) 并回归；但动态规划是反复使用自身估计形成新目标的组合过程。因此，关键不只是 \(Q^\star\) 是否在函数类内，而是整个目标序列是否始终可学习。
+
+
+本章围绕一条假设阶梯组织内容：先比较不同“线性”概念的强弱，再在 Bellman 完备性下给出带良好条件设计的 LSVI 正面结果，最后用信息论下界说明较弱的可实现性为何不足。这样，正面算法保证和负面不可学习结果针对的是同一个组织问题：线性特征究竟何时真的把复杂度从 \(|\mathcal S||\mathcal A|\) 换成 \(d\)，又何时只是把困难隐藏到了动态规划产生的中间目标中。
+
+\begin{explanationbox}[RL 中的可实现性为何比监督学习更脆弱]
+监督学习只需目标函数位于假设类中；动态规划却用当前估计生成下一轮回归目标。即使最终的 \(Q^\star\in\mathcal F\)，中间量 \(T_h\widehat Q_{h+1}\) 仍可能落到 \(\mathcal F\) 外，误差随后被继续 bootstrap。Bellman 完备性要求函数类对这一目标生成机制闭合，使每一步都仍是可实现回归。它是关于“MDP 动力学 + 表示”的联合条件，不是仅检查一个最终答案是否线性。
+\end{explanationbox}
+
+
+\subsection{设置与假设阶梯}
+固定特征图 \(\phi:\mathcal S\times\mathcal A\to\mathbb R^d\)。对 \(\theta\in\mathbb R^d\) 定义 \(f_\theta(s,a)=\theta^\top\phi(s,a)\)，并令
+
+
+
+\[
+\mathcal F:=\{f_\theta:\theta\in\mathbb R^d\}.
+\]
+
+
+
+(A) 非无知线性近似（无可实现性）。 不假设任何相关价值函数线性，只在选定范数或数据分布下度量 \(\mathcal F\) 对 \(Q^\star\) 或拟合价值迭代中间目标的最佳逼近误差。这是无知监督学习的对应观点，并伴随分布偏移和集中性问题；后文的更强假设下界说明，若无额外结构，该观点也可能有指数样本复杂度。
+
+
+(B) 线性 \(Q^\star\) 可实现性。 对每个阶段存在 \(\theta_h^\star\in\mathbb R^d\)，使
+
+
+
+\[
+Q_h^\star(s,a)=(\theta_h^\star)^\top\phi(s,a)\qquad\forall(s,a).
+\]
+
+
+
+这是可实现线性回归的直接类比，但本章将证明它在信息论意义上仍然不够。
+
+
+(C) 全策略线性可实现性。 对每个策略 \(\pi\) 和阶段 \(h\)，存在 \(\theta_h^\pi\)，使
+
+
+
+\[
+Q_h^\pi(s,a)=(\theta_h^\pi)^\top\phi(s,a)\qquad\forall(s,a).
+\]
+
+
+
+它比 (B) 强；在生成模型和 episodic 交互中可支持多项式结果，但即使如此，也不保证离线策略评估样本高效。
+
+
+\SourceAnchor{src-c03-def0301}
+\begin{bookobject}{Definition}{3.1}{定义 3.1（线性 Bellman 完备性）}
+对每个 \(h\)、每个 \(\theta\)，存在 \(w\)，使
+
+
+
+\[
+(s,a)\mapsto r_h(s,a)+\mathbb E_{s'\sim P_h(\cdot\mid s,a)}\left[\max_{a'}\theta^\top\phi(s',a')\right]=w^\top\phi(s,a).
+\]
+
+
+
+等价地，
+
+
+
+\[
+f\in\mathcal F\Longrightarrow T_hf\in\mathcal F,\qquad h\in[H].\tag{3.1}
+\]
+
+
+
+这是闭包性质，把动态规划转成一串回归。它立即推出奖励关于 \(\phi\) 线性（令 \(\theta=0\)），并由反向归纳推出 \(Q^\star\) 线性。相比之下，(C) 与 (D) 一般不可比较：前者不要求对最优算子闭包，后者不保证每个策略的价值都线性。
+
+
+完备性是 MDP 的转移核、奖励和特征图的联合结构属性，而不只是 \(Q^\star\) 的性质。它对特征扩充也不单调：加入坐标会加入新的线性函数，这些函数的 backup 可能不再在线性类中；而 \(Q^\star\) 可实现性与全策略可实现性对增加特征是单调的。
+
+
+应把 Bellman 完备性理解为 MDP 结构与表示之间的条件，而不是单独对某个价值函数的近似性质。线性 MDP 及相关低复杂度转移模型是其典型例子；本书后续章节会在算法保证已经明确后再讨论这些模型类。接下来将用完备性配对一个正面结果，再用 (B) 和 (C) 的下界说明弱可实现性可能彻底失效。
+\end{bookobject}
+
+\begin{annotationbox}[四层假设阶梯不能反向推出]{易错点}
+Bellman 完备性通常蕴含算法所需的一整族中间目标可表示，但线性 \(Q^\star\) 只约束一条最优目标链。全策略价值均线性仍不保证任意类内函数经 Bellman backup 后保持线性；因此“对所有策略可实现”与“对所有回归输入闭合”不是同一量词。后文的下界正利用这些量词差异，不能把负面结论误读成“线性函数逼近总是无效”。
+\end{annotationbox}
+
+\subsection{Bellman 完备性下的正面结果}
+本节在有限时域 MDP 中工作。MDP 由状态空间 \(\mathcal S\)、动作空间 \(\mathcal A\)、初始分布 \(\mu\)、阶段转移核 \(\{P_h(\cdot\mid s,a)\}_{h=0}^{H-1}\) 和阶段奖励 \(\{r_h(s,a)\}_{h=0}^{H-1}\) 指定；奖励满足 \(r_h(s,a)\in[0,1]\)。\footnote{允许具有有界支撑的随机奖励是直接的；为简化符号，正文把奖励写成确定性的。}给定特征图 \(\phi:\mathcal S\times\mathcal A\to\mathbb R^d\)，函数类为 
+\[
+\mathcal F=\{f_w:f_w(s,a)=w^\top\phi(s,a),\ w\in\mathbb R^d\}.
+\]
+
+
+
+设 \(h\in[H]:=\{0,1,\ldots,H-1\}\)，奖励 \(r_h(s,a)\in[0,1]\)，给定阶段数据
+
+
+
+\[
+D_h=\{(s_i,a_i,r_i,s'_i)\}_{i=1}^{n_h},\qquad s'_i\sim P_h(\cdot\mid s_i,a_i),\quad r_i=r_h(s_i,a_i),
+\]
+
+
+
+并假设条件独立。可将特征缩放为 \(\sup_{s,a}\|\phi(s,a)\|_2\le1\)。
+
+
+\subsubsection{算法：最小二乘价值迭代}
+
+\begin{bookobject}{Algorithm}{1}{算法 1：最小二乘价值迭代（LSVI）}
+\begin{enumerate}
+\item 
+输入： 阶段数据集 \(D_0,\ldots,D_{H-1}\)，以及特征映射 \(\phi\)。
+
+\item 
+初始化： 对所有 \(s\in\mathcal S\)，令 \(\widehat V_H(s)\leftarrow0\)。
+
+\item 
+反向循环： 对 \(h=H-1,H-2,\ldots,0\)，执行以下三步：
+
+
+\begin{enumerate}
+\item 计算 
+\[
+\widehat\theta_h\in\arg\min_{\theta\in\mathbb R^d}
+\sum_{(s,a,r,s')\in D_h}
+\left(\theta^\top\phi(s,a)-r-\widehat V_{h+1}(s')\right)^2.
+\]
+\item 对所有 \((s,a)\) 定义 
+\[
+\widehat Q_h(s,a)\leftarrow\widehat\theta_h^\top\phi(s,a).
+\]
+\item 对所有 \(s\) 定义 
+\[
+\widehat V_h(s)\leftarrow\max_{a\in\mathcal A}\widehat Q_h(s,a).
+\]
+\end{enumerate}
+
+\item 
+返回： 贪心策略 \(\widehat\pi=\{\widehat\pi_h\}_{h=0}^{H-1}\)，其中 
+\[
+\widehat\pi_h(s)\in\arg\max_{a\in\mathcal A}\widehat Q_h(s,a).
+\]
+
+
+\end{enumerate}
+\end{bookobject}
+
+\begin{annotationbox}[LSVI 的倒序 bootstrap]{实现说明}
+第 \(h\) 层回归标签是
+\[
+y_i=r_i+\widehat V_{h+1}(s_i'),
+\]
+所以必须先完成第 \(h+1\) 层估计，再构造第 \(h\) 层标签。这里没有折扣因子，是因为本章采用有限时域未折扣回报。若设计矩阵奇异，最小范数解只保证已观测特征子空间内的拟合；要对所有 \((s,a)\) 做统一预测，还需要 D-optimal 设计或覆盖条件控制 leverage。加入 ridge 会改变偏差项，不能在复现无正则定理时静默加入。
+\end{annotationbox}
+
+
+也就是说，每一行回归都使用下一阶段已经得到的价值估计作为目标，而不是直接回归未知的 \(Q_h^\star\)。 若经验协方差奇异，可以取最小范数解或加入小的 ridge 项；D-optimal 设计或覆盖假设保证这里所需的几何条件。
+
+
+\begin{bookobject}{Lemma}{3.1}{引理 3.1（D-optimal 设计）}
+令 \(\Phi=\{\phi(s,a):(s,a)\in\mathcal S\times\mathcal A\}\subset\mathbb R^d\) 有界且满维。存在支撑至多 \(d(d+1)/2\) 个状态—动作对的分布 \(\rho\)，令
+
+
+
+
+\[
+\Sigma=\mathbb E_{(s,a)\sim\rho}[\phi(s,a)\phi(s,a)^\top],qquad \Sigma\succ0,qquad
+\sup_{s,a}\phi(s,a)^\top\Sigma^{-1}\phi(s,a)\le d.
+\]
+
+
+
+可取 \(\rho\) 为
+
+
+
+\[
+\rho\in\arg\max_{\nu\in\Delta(\mathcal S\times\mathcal A)}\log\det\mathbb E_{(s,a)\sim\nu}[\phi(s,a)\phi(s,a)^\top].\tag{3.2}
+\]
+
+
+
+\end{bookobject}
+这是 Kiefer–Wolfowitz 等价性；等价的椭球表述是 \(\{v:\|v\|_{\Sigma^{-1}}^2\le d\}\) 为包含 \(\Phi\) 的最小体积中心椭球（John 定理）。本章不证明这两个几何事实。
+
+\begin{annotationbox}[D-optimal 与 G-optimal 的两种视角]{公式解读}
+最大化 \(\log\det\Sigma\) 使特征置信椭球体积尽量小；等价性定理把这一全局体积目标转成最坏方向预测方差界
+\[
+\sup_{s,a}\phi(s,a)^\top\Sigma^{-1}\phi(s,a)\le d.
+\]
+前者便于优化设计分布，后者直接进入 OLS 的统一预测误差。满维条件是必要的：若 \(\Phi\) 只张成低维子空间，应先在其有效秩空间中重参数化，否则 \(\Sigma^{-1}\) 不存在。
+\end{annotationbox}
+
+\begin{bookobject}{Theorem}{3.2}{定理 3.2（完备性下生成模型中的 LSVI）}
+假设线性 Bellman 完备性和 \(r_h\in[0,1]\)。取引理 3.1 的 \(\rho\)，固定 \(\epsilon,\delta\in(0,1)\)，并令
+
+
+
+
+\[
+N=\left\lceil c\frac{H^6d^2\log(H/\delta)}{\epsilon^2}\right\rceil.
+\]
+
+
+
+每个阶段、每个 \((s,a)\in\operatorname{supp}(\rho)\) 查询 \(n_{s,a}=\lceil N\rho(s,a)\rceil\) 次，得到独立下一状态样本。以至少 \(1-\delta\) 的概率，LSVI 的贪心策略满足
+
+
+
+\[
+\mathbb E_{s\sim\mu}[V_0^\star(s)-V_0^{\widehat\pi}(s)]\le\epsilon.
+\]
+
+
+
+总样本数满足
+
+
+
+\[
+\sum_{h=0}^{H-1}|D_h|\le H\left(N+\frac{d(d+1)}2\right)
+=O\left(H^7d^2\frac{\log(H/\delta)}{\epsilon^2}+Hd^2\right).
+\]
+\end{bookobject}
+
+\begin{explanationbox}[定理 3.2 的误差链]
+证明先条件化于后续阶段数据，使第 \(h\) 层成为固定设计线性回归；完备性提供类内真参数，D-optimal 设计把参数范数误差转成所有状态—动作上的预测误差。对阶段并合后，每层获得统一 Bellman 残差；引理 3.3 再把这些局部残差累积为策略性能差。样本复杂度中的 \(d^2\) 来自参数估计维数与最坏 leverage 的组合，较高的 \(H\) 幂来自回归噪声尺度和跨阶段残差传播，而不是状态空间规模。
+\end{explanationbox}
+
+\subsubsection{定理 3.2 的证明}
+
+对任意 \(\widehat Q_H\equiv0\)，令 \(\widehat V_h(s)=\max_a\widehat Q_h(s,a)\)，并令 \(\widehat\pi_h\) 为贪心策略。定义
+
+
+
+\[
+\operatorname{Res}_h:=\|\widehat Q_h-T_h\widehat Q_{h+1}\|_\infty.
+\]
+
+
+
+
+\begin{bookobject}{Lemma}{3.3}{引理 3.3（小残差蕴含好策略）}
+若所有阶段 \(\operatorname{Res}_h\le\eta\)，则
+
+
+
+
+\[
+\|\widehat Q_h-Q_h^\star\|_\infty\le(H-h)\eta,
+\]
+
+\[
+V_0^\star(s)-V_0^{\widehat\pi}(s)\le2H^2\eta\qquad\forall s.
+\]
+ \$\$
+\end{bookobject}
+
+\begin{annotationbox}[为什么控制 Bellman 残差而非直接控制 \(Q_h^\star\)]{推导补充}
+回归直接提供的是 \(\widehat Q_h-T_h\widehat Q_{h+1}\)，而非 \(\widehat Q_h-Q_h^\star\)。证明把前者沿最优策略和估计贪心策略各展开一次：一条链控制低估，一条链控制动作选择造成的损失。每阶段最多贡献常数倍 \(\eta\)，再对剩余时域求和得到 \(H^2\) 量级。这个转换是 approximate dynamic programming 的通用接口，也会在第 4 章 FQI 中以分布范数版本出现。
+\end{annotationbox}
+
+证明：\(h=H\) 时结论成立。若对 \(h+1\) 成立，则利用 max 在 \(\ell_\infty\) 下是 1-Lipschitz，得到
+
+
+
+\[
+|\widehat Q_h(s,a)-Q_h^\star(s,a)|
+\le\eta+\mathbb E_{s'}\max_{a'}|\widehat Q_{h+1}(s',a')-Q_{h+1}^\star(s',a')|
+\le(H-h)\eta.
+\]
+
+
+
+对第二式，固定 \(s\)，取 \(a^\star\in\arg\max_aQ_h^\star(s,a)\) 和 \(\widehat a\in\arg\max_a\widehat Q_h(s,a)\)，则
+
+
+
+\[
+Q_h^\star(s,a^\star)-Q_h^\star(s,\widehat a)\le2\|\widehat Q_h-Q_h^\star\|_\infty\le2(H-h)\eta.
+\]
+
+
+
+沿 \(\widehat\pi\) 的轨迹展开并求和，得 \(\sum_{h=0}^{H-1}2(H-h)\eta\le2H^2\eta\)。
+
+
+证明定理 3.2：固定阶段 \(h\)，并条件化于后续阶段数据。令 \(x_i=\phi(s_i,a_i)\)，\(y_i=r_h(s_i,a_i)+\widehat V_{h+1}(s'_i)\)。由完备性，存在 \(\widetilde\theta_h\) 使
+
+
+
+\[
+\widetilde\theta_h^\top\phi(s,a)=r_h(s,a)+\mathbb E[\widehat V_{h+1}(s')\mid s,a]=(T_h\widehat Q_{h+1})(s,a).
+\]
+
+
+
+于是 \(y_i=\widetilde\theta_h^\top x_i+\xi_i\)，其中 \(\mathbb E[\xi_i\mid x_i]=0\)，噪声为 \(O(H)\)-sub-Gaussian。定义归一化设计
+
+
+
+\[
+\Lambda_h=\frac1N\sum_{(s,a,r,s')\in D_h}\phi(s,a)\phi(s,a)^\top.
+\]
+
+
+
+由 \(\lceil N\rho(s,a)\rceil\ge N\rho(s,a)\)，有 \(\Lambda_h\succeq\Sigma\)，故 \(\Lambda_h^{-1}\preceq\Sigma^{-1}\) 且
+
+
+
+\[
+\sup_{s,a}\phi(s,a)^\top\Lambda_h^{-1}\phi(s,a)\le d.
+\]
+
+
+
+对固定设计 OLS 界使用样本数 \(n_h\)、失败概率 \(\delta/H\) 和噪声尺度 \(O(H)\)，得到以高概率
+
+
+
+\[
+\|\widehat\theta_h-\widetilde\theta_h\|_{\Lambda_h}
+\le c_1H\frac{\sqrt{d+2\log(H/\delta)}}{\sqrt N}.
+\]
+
+
+
+再用 Cauchy–Schwarz 与 leverage 界，对所有 \((s,a)\)
+
+
+
+\[
+\|\widehat Q_h-T_h\widehat Q_{h+1}\|_\infty
+\le c_1H\frac{\sqrt d\sqrt{d+2\log(H/\delta)}}{\sqrt N}.
+\]
+
+
+
+对阶段并合界，按 \(N\) 的取值使右端不超过 \(\epsilon/(2H^2)\)，再用引理 3.3，即得定理。
+
+
+这里的计数和并合界也属于证明的一部分。由于 
+\[
+n_h=|D_h|=\sum_{(s,a)\in\operatorname{supp}(\rho)}\lceil N\rho(s,a)\rceil
+\le N+|\operatorname{supp}(\rho)|
+\le N+\frac{d(d+1)}2,
+\]
+ 对全部 \(H\) 个阶段求和便得到定理中的总样本数。换言之，\(N\) 控制每一层的回归精度，而 D-optimal 支撑大小只贡献一个 \(O(Hd^2)\) 的加性项。
+
+
+
+\subsection{完备性下的离线扩展}
+LSVI 是非自适应算法，因此可直接用于固定离线数据。具体地，对每个阶段 \(h\in[H]\)，给定 
+\[
+D_h=\{(s_i,a_i,r_i,s_i')\}_{i=1}^{N},\qquad
+r_i=r_h(s_i,a_i),\qquad
+s_i'\sim P_h(\cdot\mid s_i,a_i),
+\]
+ 其中在给定 \((s_i,a_i)\) 后，各下一状态样本条件独立。更一般地，也可以假设整个四元组从一个固定的数据生成分布独立同分布抽取；本章采用上面的阶段化写法，只是为了让记号更简洁。离线目标有两个：一是学习近最优策略，二是给定目标策略 \(\pi\) 后估计其价值。
+
+
+令每阶段数据量为 \(N\)，并令 D-optimal 协方差为 \(\Sigma\)。
+
+\SourceAnchor{src-c03-assump0304}
+\begin{bookobject}{Assumption}{3.4}{假设 3.4（覆盖）}
+存在 $\kappa\ge1$，使每个阶段 $h\in[H]$ 都满足
+
+
+
+\[
+\widehat\Sigma_h:=\frac1N\sum_{(s,a,r,s')\in D_h}\phi(s,a)\phi(s,a)^\top\succeq\frac1\kappa\Sigma,
+\]
+
+
+
+其中 $\Sigma=\mathbb E_{(s,a)\sim\rho}[\phi(s,a)\phi(s,a)^\top]$，$\rho$ 是式 (3.2) 的 D-optimal 设计。
+于是 \(\sup_{s,a}\phi(s,a)^\top\widehat\Sigma_h^{-1}\phi(s,a)\le\kappa d\)。
+\end{bookobject}
+
+\begin{annotationbox}[特征覆盖不等于访问概率处处为正]{易错点}
+条件 \(\widehat\Sigma_h\succeq\Sigma/\kappa\) 只要求数据在特征方向上提供足够信息；多个状态—动作对若共享相同特征，不必逐个被访问。反之，数据即使覆盖许多状态，若特征近共线，最小特征值仍可能很小。\(\kappa\) 衡量相对 D-optimal 几何的退化程度，而不是简单的最小状态访问概率。
+\end{annotationbox}
+
+\begin{bookobject}{Theorem}{3.5}{定理 3.5（离线 LSVI）}
+在 Bellman 完备性、有界奖励和假设 3.4（覆盖）下，若
+
+
+
+\[
+N\ge c\frac{\kappa H^6d^2\log(H/\delta)}{\epsilon^2},
+\]
+
+
+
+则以至少 \(1-\delta\) 的概率，LSVI 的贪心策略满足 \(\mathbb E_{s\sim\mu}[V_0^\star(s)-V_0^{\widehat\pi}(s)]\le\epsilon\)。
+
+
+\end{bookobject}
+证明与定理 3.2 相同，只把 \(\Lambda_h\succeq\Sigma\) 替换为 \(\Lambda_h\succeq\Sigma/\kappa\)。
+证明要点（覆盖替代主动采样）。 对每个阶段令 
+\[
+\Lambda_h:=\frac1N\sum_{(s,a,r,s')\in D_h}\phi(s,a)\phi(s,a)^\top=\widehat\Sigma_h.
+\]
+ 假设 3.4 给出 \(\Lambda_h\succeq\Sigma/\kappa\)，从引理 3.1 的 G-optimal leverage 界得到 
+\[
+\sup_{s,a}\phi(s,a)^\top\Lambda_h^{-1}\phi(s,a)\le\kappa d.
+\]
+ 因此，固定设计 OLS 界在每个阶段给出与定理 3.2 相同的回归残差，只增加 \(\kappa\) 因子；对 \(H\) 个阶段并合界，再用引理 3.3 把残差转成贪心策略性能界，即得到 \(N\ge c\kappa H^6d^2\log(H/\delta)/\epsilon^2\)。
+
+
+对固定策略，定义
+
+
+
+\[
+(T_h^\pi f)(s,a):=r_h(s,a)+\mathbb E_{s'\sim P_h(\cdot\mid s,a)}[f(s',\pi_{h+1}(s'))].
+\]
+
+\begin{bookobject}{Definition}{3.6}{定义 3.6（关于 \(\pi\) 的线性完备性）}
+若每个 \(h\)、每个 \(\theta\) 都存在 \(w\)，使 \(r_h(s,a)+\mathbb E[\theta^\top\phi(s',\pi_{h+1}(s'))]=w^\top\phi(s,a)\)，则称特征关于 \(\pi\) 完备；等价地 \(f\in\mathcal F\Rightarrow T_h^\pi f\in\mathcal F\)。
+\end{bookobject}
+
+\begin{bookobject}{Algorithm}{2}{算法 2：最小二乘策略评估（LSPE）}
+\begin{enumerate}
+\item 输入： 策略 \(\pi=\{\pi_h\}_{h=0}^{H-1}\)、数据集 \(D_0,\ldots,D_{H-1}\)，以及特征映射 \(\phi\)。\item 初始化： 对所有 \(s\in\mathcal S\)，令 \(\widehat V_H^\pi(s)\leftarrow0\)。\item 反向循环： 对 \(h=H-1,H-2,\ldots,0\)，计算 
+\[
+\widehat\theta_h\in\arg\min_{\theta\in\mathbb R^d}
+\sum_{(s,a,r,s')\in D_h}
+\left(\theta^\top\phi(s,a)-r-\widehat V_{h+1}^\pi(s')\right)^2,
+\]
+ 然后对所有 \(s\) 定义 
+\[
+\widehat V_h^\pi(s)\leftarrow\widehat\theta_h^\top\phi(s,\pi_h(s)).
+\]
+\item 返回：\(\{\widehat\theta_h\}_{h=0}^{H-1}\)，等价地返回 \(\{\widehat V_h^\pi\}_{h=0}^{H}\)。\end{enumerate}
+\end{bookobject}
+
+\begin{annotationbox}[LSPE、LSVI 与 TD 的区别]{前后联系}
+LSPE 把下一步动作固定为目标策略 \(\pi\)，LSVI 则使用 \(\max_{a'}\) 同时完成控制；因此前者只需关于 \(\pi\) 的完备性，后者需要最优 Bellman 完备性。二者都按阶段批量回归。TD 也使用 bootstrap 目标，但通常通过在线随机近似求固定点；Q-learning 则以样本最大化逼近最优 Bellman 算子。共享的核心是 Bellman 残差，数据依赖与优化方式不同。
+\end{annotationbox}
+
+
+LSPE 与 LSVI 的唯一算法性差异，是把最优性 backup 中的 \(\max_{a'}\) 替换成目标策略 \(\pi_{h+1}\) 的动作。 反向求解的具体回归目标为
+
+
+
+\[
+\widehat\theta_h\in\arg\min_\theta\sum_{(s,a,r,s')\in D_h}\left(\theta^\top\phi(s,a)-r-\widehat V_{h+1}^\pi(s')\right)^2,
+\]
+
+\[
+\widehat V_h^\pi(s)=\widehat\theta_h^\top\phi(s,\pi_h(s)).
+\]
+
+
+
+定义 \(\widehat Q_h(s,a)=\widehat\theta_h^\top\phi(s,a)\) 和
+
+
+
+\[
+\operatorname{Res}_h^\pi:=\sup_{s,a}|\widehat Q_h(s,a)-T_h^\pi\widehat V_{h+1}^\pi(s,a)|.
+\]
+
+
+
+
+\begin{bookobject}{Lemma}{3.7}{引理 3.7（小策略残差蕴含准确评估）}
+若 \(\widehat V_H^\pi=0\) 且 \(\operatorname{Res}_h^\pi\le\eta\)，则
+
+
+
+\[
+V_0^\pi(s)-\widehat V_0^\pi(s)\le H\eta\qquad\forall s.
+\]
+
+
+
+\end{bookobject}
+证明（逐步反向归纳）。 令 
+\[
+e_h(s):=V_h^\pi(s)-\widehat V_h^\pi(s).
+\]
+ 终点处 \(e_H(s)=0\)。对任意 \(h<H\)，由 \(\widehat V_h^\pi(s)=\widehat Q_h(s,\pi_h(s))\)、真实策略 Bellman 方程以及残差定义，得到 
+\[
+\begin{aligned}
+e_h(s)
+&=r_h(s,\pi_h(s))+\mathbb E[e_{h+1}(s')\mid s,\pi_h(s)]
+   -\widehat Q_h(s,\pi_h(s))\\
+&\le \operatorname{Res}_h^\pi+\mathbb E[e_{h+1}(s')\mid s,\pi_h(s)]\\
+&\le \eta+\|e_{h+1}\|_\infty.
+\end{aligned}
+\]
+ 因此 \(\|e_h\|_\infty\le\eta+\|e_{h+1}\|_\infty\)。从 \(h=H-1\) 反向迭代到 \(0\)，得到 
+\[
+\|e_h\|_\infty\le(H-h)\eta,
+\]
+ 特别地 \(V_0^\pi(s)-\widehat V_0^\pi(s)\le H\eta\)。这里没有 LSVI 中“估计动作与最优动作不同”的额外项，所以只有一个时域因子。
+
+\begin{bookobject}{Theorem}{3.8}{定理 3.8（离线 LSPE）}
+假设奖励有界、假设 3.4（覆盖）成立且关于 \(\pi\) 完备。若
+
+
+
+\[
+N\ge c\frac{\kappa H^4d^2\log(H/\delta)}{\epsilon^2},
+\]
+
+
+
+则以至少 \(1-\delta\) 的概率 \(\sup_s[V_0^\pi(s)-\widehat V_0^\pi(s)]\le\epsilon\)，因此初始分布下误差也不超过 \(\epsilon\)。
+
+
+\end{bookobject}
+证明（逐阶段回归与残差转换）。 固定阶段 \(h\)，并条件化于已经由后续阶段得到的 \(\widehat V_{h+1}^\pi\)。关于样本 covariate \(x_i=\phi(s_i,a_i)\)，回归响应为 
+\[
+y_i=r_i+\widehat V_{h+1}^\pi(s_i').
+\]
+ 关于 \(\pi\) 的完备性保证存在 \(\widetilde\theta_h\)，使 
+\[
+\widetilde\theta_h^\top\phi(s,a)
+=r_h(s,a)+\mathbb E[\widehat V_{h+1}^\pi(s')\mid s,a]
+=(T_h^\pi\widehat V_{h+1}^\pi)(s,a).
+\]
+ 所以 \(y_i=\widetilde\theta_h^\top x_i+\xi_i\)，其中 \(\mathbb E[\xi_i\mid x_i]=0\)，且因回报范围为 \(O(H)\)，噪声是 \(O(H)\)-sub-Gaussian。令 
+\[
+\Lambda_h:=\frac1N\sum_{(s,a,r,s')\in D_h}\phi(s,a)\phi(s,a)^\top=\widehat\Sigma_h.
+\]
+ 覆盖条件给出 \(\Lambda_h\succeq\Sigma/\kappa\)，于是 
+\[
+\sup_{s,a}\phi(s,a)^\top\Lambda_h^{-1}\phi(s,a)
+\le\kappa\sup_{s,a}\phi(s,a)^\top\Sigma^{-1}\phi(s,a)
+\le\kappa d.
+\]
+ 对每个阶段应用固定设计 OLS 界，并以 \(\delta/H\) 分配失败概率，得到统一预测残差的量级 
+\[
+\max_{h\in[H]}\operatorname{Res}_h^\pi
+\lesssim H\sqrt{\frac{\kappa d\log(H/\delta)}{N}}.
+\]
+ 取 \(N\ge c\kappa H^4d^2\log(H/\delta)/\epsilon^2\)，右端不超过 \(\epsilon/H\)；再由引理 3.7 得到 \(\|V_0^\pi-\widehat V_0^\pi\|_\infty\le\epsilon\)。与 LSVI 的 \(H^6\) 相比，这里的 \(H^4\) 来自固定策略评估只需引理 3.7 的一个 \(H\) 因子，而不需要贪心策略性能界中的额外 \(H\) 因子。
+
+\subsection{较弱线性概念的负面结果}
+第 3.2 节的正面结果依赖 Bellman 完备性：算法产生的每个回归目标仍留在假设类中。本节说明较弱的“线性”概念为什么会误导。我们给出两个互补的不可能性结果：第一，即使已知特征图、拥有生成模型并且 \(Q^\star\) 线性，也不能保证关于 \(d,H\) 的多项式样本复杂度；第二，即使把可实现性加强为“所有策略的 \(Q^\pi\) 都线性”，并且数据协方差达到最强的各向同性，离线策略评估仍可能因跨阶段放大而需要指数样本。
+
+
+\subsubsection{信息论下界：线性 \texorpdfstring{\(Q^\star\)}{Q*} 可实现性}
+
+\begin{bookobject}{Assumption}{3.9}{假设 3.9（线性 \(Q^\star\) 可实现性）}
+对每个 \(h\) 存在 \(\theta_h^\star\)，使 \(Q_h^\star(s,a)=(\theta_h^\star)^\top\phi(s,a)\)。
+\end{bookobject}
+
+\begin{bookobject}{Theorem}{3.10}{定理 3.10（即使有生成模型，线性 \(Q^\star\) 也不够）}
+对任意能访问生成模型、并把已知特征图作为输入的算法 \(A\)，存在满足假设 3.9 的有限时域 MDP，使
+
+
+
+
+\[
+|\mathcal A|=c_1\min\{d^{1/4},H^{1/2}\}.
+\]
+
+
+
+若 \(A\) 以至少 \(0.1\) 的概率输出满足 \(\mathbb E_{s_0\sim\mu}V_0^\pi(s_0)\ge\mathbb E_{s_0\sim\mu}V_0^\star(s_0)-0.05\) 的策略，则需要至少 \(\min\{2^{c_2d},2^{c_2H}\}\) 次样本，其中 \(c_1,c_2>0\) 为绝对常数。下界必然使用关于 \(d\) 或 \(H\) 指数大的状态空间；附录给出动作数为 \(\exp(d)\) 的较简单弱化构造。
+
+
+离线情况下，甚至全策略可实现性与最强覆盖也不能避免指数困难。每阶段收到 \(n\) 个 i.i.d. 样本 \((s,a,r,s')\)，数据分布为 \(\mu_h\)，目标是估计给定策略 \(\pi\) 的 \(V_0^\pi(s_0)\)。
+\end{bookobject}
+
+\begin{annotationbox}[负面结论针对的是表示假设而非算法设计]{易错点}
+该定理允许算法访问生成模型并知道特征图，因此困难不能归因于缺少探索策略或不知道表示。它说明仅保证最终 \(Q_h^\star\) 线性，仍不足以使产生它的 Bellman 目标可被少量查询识别。结论是存在困难实例的 minimax 陈述，不排除某些具有额外转移结构的线性 \(Q^\star\) 问题很容易。
+\end{annotationbox}
+
+\subsubsection{全策略线性可实现性下的离线不可能性}
+
+这里的离线数据模型是：对每个 \(h\in\{0,\ldots,H-1\}\)，学习者不与 MDP 交互，只收到 \(n\) 个独立样本 
+\[
+(s,a,r,s')\in\mathcal S_h\times\mathcal A\times\mathbb R\times\mathcal S_{h+1},
+\quad (s,a)\sim\mu_h,\quad r\sim r_h(s,a),\quad s'\sim P_h(\cdot\mid s,a).
+\]
+ 目标策略 \(\pi\) 和特征图 \(\phi\) 已知，目标是从这些固定数据估计 \(V_0^\pi(s_0)\)，或其初始分布期望。这里的“全策略线性可实现性”比单个目标策略的可实现性强得多，因为它要求同一个特征图同时表示所有策略在每一层的 \(Q^\pi\)。
+
+
+
+\begin{bookobject}{Assumption}{3.11}{假设 3.11（全策略线性可实现性）}
+对每个策略 \(\pi\) 和阶段 \(h\)，存在 \(\theta_h^\pi\in\mathbb R^d\)，使 \(Q_h^\pi(s,a)=(\theta_h^\pi)^\top\phi(s,a)\)。
+\end{bookobject}
+
+\begin{bookobject}{Assumption}{3.12}{假设 3.12（各向同性覆盖）}
+对所有 \((s,a)\)，\(\|\phi(s,a)\|_2\le1\)，且
+
+
+
+
+\[
+\mathbb E_{(s,a)\sim\mu_h}[\phi(s,a)\phi(s,a)^\top]=\frac1dI.
+\]
+\end{bookobject}
+
+\begin{annotationbox}[各向同性只保证观测特征方向]{公式解读}
+协方差与单位阵成比例意味着数据在已表示的坐标方向上条件良好，但它不约束 Bellman backup 如何把未观测状态的信息组合到这些方向中。离线困难实例正可让数据协方差完美，同时把策略价值依赖放在数据从未触及的聚合状态上。因此监督学习意义的良好设计不是离线 RL 覆盖的充分替代。
+\end{annotationbox}
+
+\begin{bookobject}{Theorem}{3.13}{定理 3.13（离线策略评估可指数困难）}
+存在满足假设 3.11 的有限时域 MDP，使任意算法对任意策略都需要
+
+
+
+
+\[
+\Omega\left((d/2)^H\right)
+\]
+
+
+
+个样本，才能以至少 \(0.9\) 的概率得到 \(V_0^\pi(s_0)\) 的常数加性近似。
+
+
+对离线控制的推论。 虽然定理 3.13 写成策略评估，但困难也会传递到离线控制。新增一个初始状态 \(s_{\mathrm{new}}\)：动作 \(a_1\) 获得奖励 \(0.5\) 后终止，动作 \(a_2\) 进入定理 3.13 的困难实例。若某算法能输出次优性不超过 \(0.5\) 的策略，它就必须判断“进入困难实例”是否优于直接选择 \(a_1\)，因而继承同样的指数下界。
+
+
+对方差的含义。 这是 minimax 下界：仅靠全策略线性可实现性，任何离线估计器都无法避免关于 \(H\) 的指数依赖。因此，任何存在的无偏估计器都必须具有随 \(H\) 指数增长的方差；LSPE 以及 LSVI 即使面对假设 3.12 所给出的强覆盖，也会继承这种病态。
+\end{bookobject}
+
+\begin{explanationbox}[指数困难来自跨阶段放大而非单层回归]
+两个环境在离线数据支持上几乎不可区分，但末层极小的均值差经特征表示和未观测聚合链逐层放大，最终在初始价值上形成常数量级差异。每一层单独看都满足线性可实现与良好协方差，困难来自动态组合。这个构造说明 offline RL 需要与目标策略占用相关的覆盖或 Bellman 闭合条件；仅检查静态回归矩阵无法排除时域指数障碍。
+\end{explanationbox}
+
+\paragraph{困难实例与引理 3.14}
+
+困难实例的关键机制是：离线数据在已观测特征方向上几乎具有完美覆盖，但策略价值依赖数据从未访问的“聚合”状态；线性表示迫使这些聚合状态的价值成为只能从末层信息估计的量的放大组合，于是误差或方差跨阶段复合。
+
+
+令 \(m\ge1\) 为整数，\(d=2m\)、\(\mathcal A=\{a_1,a_2\}\)。该族由 \(r_\infty\in[0,m^{-H/2}]\) 参数化；下界只使用两个取值 \(r_\infty=0\) 和 \(r_\infty=m^{-H/2}\)。第 \(h\) 层状态为 
+\[
+\mathcal S_h=\{s_1^h,\ldots,s_m^h\}\cup\{g_h\},
+\qquad s_0=g_0.
+\]
+ 对 \(h=0,\ldots,H-2\)，转移是确定性的： 
+\[
+P(g_{h+1}\mid s,a_1)=1\quad\forall s\in\mathcal S_h,
+\qquad
+P(s_{i}^{h+1}\mid s_i^h,a_2)=1\quad\forall i\in[m],
+\]
+ 并且 \(P(g_{h+1}\mid g_h,a_2)=1\)。因此 \(a_1\) 总是跳入聚合链，\(a_2\) 在观测状态链中保持索引，而聚合状态的两个动作都留在聚合链上。令
+
+
+
+\[
+r_\infty\in\{0,m^{-H/2}\},\qquad \alpha_h=r_\infty m^{(H-h)/2}.
+\]
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1.25cm,y=1.0cm,>=stealth,
+ observed/.style={draw,rounded corners,minimum width=8mm,minimum height=5mm,font=\scriptsize},
+ aggregate/.style={draw,circle,minimum size=6mm,font=\scriptsize},
+ every node/.style={font=\scriptsize}]
+\foreach \row/\h in {0/0,1/1,2/h,3/{H-2},4/{H-1}} {
+  \pgfmathsetmacro{\yy}{-1.35*\row}
+  \node[left] at (-.8,\yy) {$\mathcal D_{\h}$};
+  \node[observed] (s1-\row) at (0,\yy) {$s_1^{\h}$};
+  \node[observed] (s2-\row) at (1.5,\yy) {$s_2^{\h}$};
+  \node at (2.8,\yy) {$\cdots$};
+  \node[observed] (sm-\row) at (4.0,\yy) {$s_m^{\h}$};
+  \node[aggregate] (g-\row) at (6.1,\yy) {$g_{\h}$};
+}
+\foreach \row in {0,1,2,3} {
+  \pgfmathtruncatemacro{\next}{\row+1}
+  \draw[dashed,->] (s1-\row) -- node[left] {$a_2$} (s1-\next);
+  \draw[dashed,->] (s2-\row) -- (s2-\next);
+  \draw[dashed,->] (sm-\row) -- (sm-\next);
+  \draw[->] (s1-\row) -- node[above,sloped] {$a_1$} (g-\next);
+  \draw[->] (s2-\row) -- (g-\next);
+  \draw[->] (sm-\row) -- (g-\next);
+  \draw[->] (g-\row) -- node[right] {$a_1,a_2$} (g-\next);
+}
+\node[align=left,anchor=west] at (7.0,0) {$r_0=\alpha_0-\alpha_1$};
+\node[align=left,anchor=west] at (7.0,-1.35) {$r_1=\alpha_1-\alpha_2$};
+\node[align=left,anchor=west] at (7.0,-2.70) {$r_h=\alpha_h-\alpha_{h+1}$};
+\node[align=left,anchor=west] at (7.0,-4.05) {$r_{H-2}=\alpha_{H-2}-\alpha_{H-1}$};
+\node[align=left,anchor=west] at (7.0,-5.40) {$r_{H-1}=\alpha_{H-1}$};
+\node[align=left,anchor=north west] at (0,-6.05) {观测状态：$r_h=0$（$h\le H-2$），末层 $r_{H-1}\in\{\pm1\}$，$\mathbb E r_{H-1}=r_\infty$};
+\end{tikzpicture}
+\caption{离线策略评估困难实例（示意图）。每一层 $h$ 有 $m$ 个被离线数据集 $\mathcal D_h$ 覆盖的观测状态 $\{s_i^h\}_{i=1}^m$，以及一个离线数据从不覆盖的聚合状态 $g_h$。动作 $a_2$（虚线）保持观测链的索引 $s_i^h\to s_i^{h+1}$；动作 $a_1$（实线）跳入聚合链 $s_i^h\to g_{h+1}$；从聚合状态出发，两个动作都转移到下一聚合状态。观测状态在 $h\le H-2$ 时奖励为零，末层奖励取 $\pm1$ 且均值为 $r_\infty$。聚合状态满足 $r_h(g_h,\cdot)=\alpha_h-\alpha_{h+1}$，末层为 $\alpha_{H-1}=r_\infty\sqrt m$，其中 $\alpha_h=r_\infty m^{(H-h)/2}$。下界比较 $r_\infty=0$ 与 $r_\infty=m^{-H/2}$；两者在方框所示数据支持上几乎不可区分，却在 $g_0$ 具有不同价值。}
+\label{fig:offline-ope-hard-instance}
+\end{figure}
+
+
+
+对 \(h=0,\ldots,H-2\)，观测状态满足 \(r_h(s_i^h,a)=0\)，聚合状态满足 \(r_h(g_h,a)=\alpha_h-\alpha_{h+1}\)；末层观测奖励为 \(\pm1\)，且 
+\[
+P(r_{H-1}(s_i^{H-1},a)=1)=\frac{1+r_\infty}{2},\qquad
+P(r_{H-1}(s_i^{H-1},a)=-1)=\frac{1-r_\infty}{2},
+\]
+ 而末层聚合奖励确定为 \(r_{H-1}(g_{H-1},a)=\alpha_{H-1}=r_\infty\sqrt m\)。因此观测状态末层奖励的期望为 \(r_\infty\)，而聚合状态奖励是确定的。
+
+
+
+特征为
+
+
+
+\[
+\phi(s_i^h,a_1)=e_i,\quad \phi(s_i^h,a_2)=e_{m+i},\quad
+\phi(g_h,a_1)=\phi(g_h,a_2)=\frac1{\sqrt m}\sum_{i=1}^m e_i.
+\]
+
+
+
+所有特征范数不超过 1。数据分布 \(\mu_h\) 在 \(\{(s_i^h,a_1),(s_i^h,a_2):i\in[m]\}\) 上均匀，故
+
+
+
+\[
+\mathbb E_{\mu_h}[\phi\phi^\top]=\frac1{2m}I=\frac1dI,
+\]
+
+
+
+但聚合状态永不被观测。
+
+
+对任意策略，聚合链的值反向归纳为 \(V_h^\pi(g_h)=\alpha_h\)，所以
+
+
+
+\[
+V_0^\pi(g_0)=\alpha_0=r_\infty m^{H/2},
+\]
+
+
+
+\paragraph{定理 3.13 的证明略图（信息论论证）。}
+两个实例的初始价值分别为 0 和 1。数据中唯一关于 \(r_\infty\) 的信息来自末层观测奖励，两个分布的均值差为 \(\Delta=m^{-H/2}\)。更具体地，记均值为 \(0\) 与 \(\Delta\) 的 \(\{\pm1\}\) 奖励分布为 \(P_0\) 和 \(P_\Delta\)。当 \(\Delta\le1/2\) 时，单样本满足
+\[
+\operatorname{KL}(P_\Delta\|P_0)
+=-\frac12\log(1-\Delta^2)\le2\Delta^2.
+\]
+ 由独立性，\(n\) 个末层样本的总 KL 至多为 \(2n\Delta^2\)。若估计器要以至少 \(0.9\) 的概率把价值相差 \(1\) 的两个实例区分开，Le Cam 两点检验不等式要求总 KL 至少为一个绝对常数。因此 
+\[
+n\Delta^2=\Omega(1)
+\quad\Longrightarrow\quad
+n=\Omega(\Delta^{-2})=\Omega(m^H)=\Omega((d/2)^H).
+\]
+
+
+
+
+\begin{bookobject}{Lemma}{3.14}{引理 3.14}
+对每个策略 \(\pi\)、每个阶段 \(h\)，存在 \(\theta_h^\pi\in\mathbb R^{2m}\)，使所有 \((s,a)\) 上 \(Q_h^\pi(s,a)=\langle\theta_h^\pi,\phi(s,a)\rangle\)。
+
+
+
+\end{bookobject}
+证明（逐步验证）。 从任意聚合状态 \(g_h\) 出发，两个动作都确定性地转移到 \(g_{h+1}\)，且聚合奖励与动作无关，所以 
+\[
+V_h^\pi(g_h)=Q_h^\pi(g_h,a_1)=Q_h^\pi(g_h,a_2).
+\]
+ 末层有 \(V_{H-1}^\pi(g_{H-1})=\alpha_{H-1}\)；对 \(h\le H-2\) 反向归纳得到 
+\[
+V_h^\pi(g_h)=(\alpha_h-\alpha_{h+1})+V_{h+1}^\pi(g_{h+1})=\alpha_h.
+\]
+ 因此对任意 \(i\in[m]\)，\(Q_h^\pi(s_i^h,a_1)=\alpha_{h+1}\)，而 \(Q_h^\pi(s_i^h,a_2)\) 是可能依赖策略的标量。对 \(h\le H-2\) 取
+
+
+
+\[
+\theta_h^\pi=\sum_{i=1}^m\alpha_{h+1}e_i+\sum_{i=1}^mQ_h^\pi(s_i^h,a_2)e_{m+i}.
+\]
+
+
+
+则对观测状态的两个动作分别有 
+\[
+\langle\theta_h^\pi,\phi(s_i^h,a_1)\rangle=\alpha_{h+1}=Q_h^\pi(s_i^h,a_1),
+\qquad
+\langle\theta_h^\pi,\phi(s_i^h,a_2)\rangle=Q_h^\pi(s_i^h,a_2).
+\]
+ 在聚合状态上， 
+\[
+\left\langle\theta_h^\pi,\phi(g_h,\cdot)\right\rangle
+=\frac1{\sqrt m}\sum_{i=1}^m\alpha_{h+1}
+=\alpha_{h+1}\sqrt m
+=\alpha_h
+=Q_h^\pi(g_h,\cdot).
+\]
+ 末层取
+
+
+
+\[
+\theta_{H-1}^\pi=\sum_{j=1}^{2m}r_\infty e_j,
+\]
+
+
+
+则在观测点给出 \(r_\infty\)，在聚合点给出 
+\[
+\left\langle\theta_{H-1}^\pi,\phi(g_{H-1},\cdot)\right\rangle=r_\infty\sqrt m=\alpha_{H-1}.
+\]
+ 所以全策略线性可实现性成立。这个例子说明，良好的线性回归覆盖无法阻止未观测聚合状态上的跨阶段放大。
+
+\begin{referencebox}[与 linear bandit 和 LSVI--UCB 的关系]
+线性 bandit 的置信椭球依赖设计矩阵与 leverage；LSVI--UCB \cite{jin2020linear} 将同一几何逐层嵌入 Bellman backup，用 optimism 选择轨迹并补足在线覆盖。本章的生成模型 LSVI 可直接执行 D-optimal 设计，无需 optimism；离线 LSVI 则不能主动改变数据分布，只能假设覆盖。三种方法共享线性置信工具，但探索权、数据流和可证明条件不同。
+\end{referencebox}
+
+\subsection{文献备注}
+Bellman 完备性和近似动态规划误差传播可追溯到 Munos [2005]；episodic 线性完备性见 Zanette 等 [2020]、Jin 等 [2021]。D-optimal 设计的几何基础来自 John [1948]，Kiefer–Wolfowitz 等价性来自 Kiefer 与 Wolfowitz [1960]，现代讨论见 Lattimore 与 Szepesvári [2020]。强化学习化为监督学习序列的思想至少见 Kearns 等 [2000]；线性动态规划的历史见 Shannon [1959]、Bellman 与 Dreyfus [1959]。线性 \(Q^\star\) 可实现性见 Wen 与 Van Roy [2017]、Du 等 [2019]；离线指数下界见 Wang 等 [2020a]、Zanette [2021]；生成模型下的不可能性见 Weisz 等 [2021a,b]。
+
+
+关于 (C) 的生成模型情形，本章的指数下界是离线现象：固定数据可能系统性漏掉驱动 \(V^\pi\) 的状态—动作对，使 Bellman backup 的外推误差跨阶段复合；生成模型允许在当前候选策略下或针对其目标采集新样本，因此可以构造无偏目标，避免这一固定数据障碍。在线 episodic 情形也有关于线性 \(Q^\pi\) 可实现 MDP 的多项式 PAC 保证（Weisz 等 [2023]），在计算有效性和额外限制下还有 Mhammedi [2024] 的结果。因此 (C) 很微妙：朴素最小二乘动态规划在离线情形会失败，但模型本身仍可学习。Wang 等 [2021] 还研究了带常数次优性间隔的 episodic 在线情形；即使有该间隔，episodic 交互仍有 \(\exp(\Omega(\min\{d,H\}))\) 的常数精度下界，这与生成模型下可利用间隔逐阶段消除次优动作、再向后传播无偏 \(Q^\star\) 估计形成对比。
+
+
+\SourceAnchor{src-c04-chapter}
+\SourceAnchor{src-part02-title}
+\section{大规模 MDP 中的近似动态规划：离线学习与覆盖}
+第 3 章通过 Bellman 闭包得到大规模 MDP 的最坏情况保证。本章研究更灵活的近似动态规划：反复把 Bellman 目标交给监督回归，再对所得近似贪心。这种模块化算法把强化学习化为标准预测问题，也允许使用很灵活的函数类。这里在折扣 MDP 框架中工作，并同样寻求不依赖状态、动作空间大小的保证。灵活性的代价是离线学习者不能控制数据收集；固定行为分布必须覆盖规划所需的状态—动作对，而且函数类未必对 Bellman 更新闭包，于是会出现不可消除的逼近项。
+
+
+本章的两个显式要求是：
+
+
+\begin{enumerate}
+\item 分布覆盖（集中性）。 离线数据分布必须支配算法可能隐含推理的策略所诱导的状态—动作分布，并由集中性系数度量。\item Bellman 近似（固有 Bellman 误差）。 函数类必须能在数据分布下平均意义地逼近 Bellman 更新。\end{enumerate}
+
+在这两个条件下，FQI 可作为带有逐步回归误差的稳定近似价值迭代来分析，误差通过集中性从数据分布传播到 MDP 动力学。
+
+\begin{explanationbox}[FQI 把 RL 拆成哪两个问题？]
+FQI 每轮先解决监督回归：在数据分布 \(\nu\) 下逼近 \(Tf_t\)；再解决动态规划：把这个近似结果用于下一轮 backup 并最终取贪心策略。监督学习保证只控制 \(\nu\) 下预测误差，RL 性能却取决于策略访问分布，因此必须用 concentrability 搬运误差。函数类不闭合时，即使样本无限，\(Tf_t\) 到 \(\mathcal F\) 的投影误差仍会保留。这两个缺口分别对应覆盖与固有 Bellman 误差。
+\end{explanationbox}
+
+
+\subsection{离线 RL 中的 FQI}
+考虑无限时域折扣 MDP \(M=(\mathcal S,\mathcal A,P,r,\gamma,\mu)\)，\(\gamma\in(0,1)\)，\(r(s,a)\in[0,1]\)，并令
+
+
+
+\[
+V_{\max}:=\frac1{1-\gamma}.
+\]
+
+
+
+Bellman 最优算子为
+
+
+
+\[
+(Tf)(s,a):=r(s,a)+\gamma\mathbb E_{s'\sim P(\cdot\mid s,a)}\left[\max_{a'}f(s',a')\right].
+\]
+
+
+
+其唯一不动点为 \(Q^\star\)，\(V^\star(s)=\max_aQ^\star(s,a)\)，总体价值为 \(V^\star=\mathbb E_{s_0\sim\mu}V^\star(s_0)\)。离线数据为
+
+
+
+\[
+D=\{(s_i,a_i,r_i,s'_i)\}_{i=1}^n,\quad (s_i,a_i)\sim\nu,\quad r_i=r(s_i,a_i),\quad s'_i\sim P(\cdot\mid s_i,a_i).
+\]
+
+
+
+对分布 \(\rho\) 写 \(\|f\|_{2,\rho}^2=\mathbb E_{(s,a)\sim\rho}[f(s,a)^2]\)。
+
+
+\subsubsection{覆盖与 Bellman 近似}
+
+令 \(d_\mu^\pi\) 为折扣状态—动作占用分布：从 \(s_0\sim\mu\) 出发跟随 \(\pi\)，再按 \((1-\gamma)\gamma^t\) 抽取时间。
+
+
+\begin{bookobject}{Assumption}{4.1}{假设 4.1（集中性/覆盖）}
+存在 \(C\ge1\)，使每个可能的（包括非平稳）策略 \(\pi\) 满足
+
+
+
+
+\[
+\sup_{s,a}\frac{d_\mu^\pi(s,a)}{\nu(s,a)}\le C,
+\]
+
+
+
+当分母为 0 而分子为正时比值为 \(+\infty\)。因此 \(\nu\) 下误差可控制相关访问分布下误差；数据没有访问的区域不能支持可靠推理。
+
+
+固定 \(\mathcal F\subseteq\{f:\mathcal S\times\mathcal A\to[0,V_{\max}]\}\)。
+\end{bookobject}
+
+\begin{annotationbox}[密度比如何搬运范数]{公式解读}
+若 \(d_\mu^\pi(s,a)\le C\nu(s,a)\)，则对任意误差函数 \(e\)，
+\[
+\|e\|_{2,d_\mu^\pi}^2\le C\|e\|_{2,\nu}^2.
+\]
+这正是把离线回归保证转换到策略真实访问区域的步骤。条件要求覆盖所有分析中可能出现的策略，通常很强；若 \(\nu(s,a)=0\) 而某策略会访问该点，则 \(C=\infty\)，再多同分布离线样本也无法修复支持缺口。
+\end{annotationbox}
+
+\begin{bookobject}{Assumption}{4.2}{假设 4.2（关于 \(\nu\) 的固有 Bellman 误差）}
+定义
+
+
+
+\[
+\epsilon_{\mathrm{approx},\nu}:=\max_{f\in\mathcal F}\min_{f'\in\mathcal F}\|f'-Tf\|_{2,\nu}.
+\]
+
+
+
+当它为零时，函数类在 \(\nu\) 平均意义下 Bellman 完备；否则它会以加性形式出现在性能界中。
+\end{bookobject}
+
+\begin{annotationbox}[固有误差不是有限样本误差]{易错点}
+\(\epsilon_{\mathrm{approx},\nu}\) 在总体分布上定义，即使知道精确条件期望也可能非零；它衡量函数类无法表达 Bellman 目标的结构偏差。统计误差随 \(n\) 增大而下降，固有误差不会。定义中的 \(\max_{f\in\mathcal F}\) 要求整个迭代可能产生的目标都可逼近，只检查 \(Q^\star\) 与 \(\mathcal F\) 的距离不足以替代它。
+\end{annotationbox}
+
+\subsubsection{FQI 算法}
+
+从任意 \(f_0\in\mathcal F\) 开始，对 \(t=1,2,\ldots,K\) 计算
+
+
+
+\[
+f_t\in\arg\min_{f\in\mathcal F}\sum_{i=1}^n\left(f(s_i,a_i)-\left[r_i+\gamma\max_{a'}f_{t-1}(s'_i,a')\right]\right)^2.\tag{4.1}
+\]
+
+
+
+输出 \(\pi^K(s)\in\arg\max_a f_K(s,a)\)。给定 \((s,a)\)，回归目标的条件期望为 \((Tf_{t-1})(s,a)\)，并且
+\[
+0\le r_i+\gamma\max_{a'}f_{t-1}(s'_i,a')
+\le1+\gamma V_{\max}=V_{\max}.
+\]
+
+\begin{annotationbox}[同一批数据反复使用为何仍需统一界]{实现说明}
+各轮标签依赖先前由同一数据得到的 \(f_{t-1}\)，所以不能把每轮当作与目标独立的普通回归。有限函数类分析对所有候选 \(g\in\mathcal F\) 的回归问题同时建立高概率界，再把随机产生的 \(f_t\) 代入。实现中应把目标网络或迭代快照视为固定的上一轮函数；若在单次优化内同步改变目标，便不再对应式 (4.1) 的算法。
+\end{annotationbox}
+
+
+\subsubsection{FQI 的主要保证}
+
+
+\begin{bookobject}{Theorem}{4.3}{定理 4.3（FQI 性能保证）}
+固定 \(K\in\mathbb N^+\)。在假设 4.1、4.2 且 \(\mathcal F\) 为有限类时，以至少 \(1-\delta\) 的概率
+
+
+
+\[
+V^\star-V^{\pi^K}\le\frac{2}{(1-\gamma)^2}\left(\sqrt{\frac{20CV_{\max}^2\ln(2|\mathcal F|^2K/\delta)}n}+\sqrt{3C}\,\epsilon_{\mathrm{approx},\nu}\right)+\frac{2\gamma^KV_{\max}}{1-\gamma}.
+\]
+
+
+
+三项分别是统计误差、Bellman 逼近误差和有限迭代误差。
+\end{bookobject}
+
+\begin{annotationbox}[主界三项对应三种不同修复手段]{公式解读}
+统计项随 \(n^{-1/2}\) 衰减，可通过更多覆盖数据改善；逼近项由 \(\epsilon_{\mathrm{approx},\nu}\) 决定，需要更合适的函数类或表示；有限迭代项按 \(\gamma^K\) 衰减，只需增加迭代次数。前两项都乘 concentrability 与有效时域因子，表明局部回归误差会经历分布迁移和多步传播。调大 \(K\) 不能消除表示偏差，调大模型容量也不自动改善覆盖。
+\end{annotationbox}
+
+\begin{bookobject}{Lemma}{4.4}{引理 4.4（Bellman 残差蕴含性能保证）}
+若对 \(t=0,\ldots,K-1\) 有 \(\|f_{t+1}-Tf_t\|_{2,\nu}\le\varepsilon\)，且 \(\pi_t\) 对 \(f_t\) 贪心，则对 \(k\in\{0,\ldots,K\}\)
+
+
+
+
+\[
+V^\star-V^{\pi_k}\le\frac{2\sqrt C\,\varepsilon}{(1-\gamma)^2}+\frac{2\gamma^kV_{\max}}{1-\gamma}.
+\]
+
+
+
+\end{bookobject}
+证明（逐步传播）。 记 \(e_t=f_{t+1}-Tf_t\)。标准的近似价值迭代展开给出
+
+
+
+\[
+V^\star-V^{\pi_k}\le\frac2{1-\gamma}\sum_{t=0}^{k-1}\gamma^{k-1-t}\|f_{t+1}-Tf_t\|_{1,d_\mu^{\pi_t}}+\frac{2\gamma^kV_{\max}}{1-\gamma}.
+\]
+
+
+
+由假设 4.1，\(d_\mu^{\pi_t}\) 相对于 \(\nu\) 的密度比不超过 \(C\)。因此 Cauchy–Schwarz 给出 
+\[
+\begin{aligned}
+\|e_t\|_{1,d_\mu^{\pi_t}}
+&=\mathbb E_\nu\left[\frac{d_\mu^{\pi_t}(s,a)}{\nu(s,a)}|e_t(s,a)|\right]\\
+&\le\sqrt{\mathbb E_\nu\left[\frac{d_\mu^{\pi_t}(s,a)}{\nu(s,a)}\right]}
+  \sqrt{\mathbb E_\nu\left[\frac{d_\mu^{\pi_t}(s,a)}{\nu(s,a)}e_t(s,a)^2\right]}\\
+&\le\sqrt C\,\|e_t\|_{2,\nu}
+\le\sqrt C\,\varepsilon.
+\end{aligned}
+\]
+ 将此界代回传播式，再用 \(\sum_{t=0}^{k-1}\gamma^{k-1-t}\le(1-\gamma)^{-1}\)，得到引理结论。
+
+\begin{annotationbox}[残差传播中的两个 \((1-\gamma)^{-1}\)]{推导补充}
+第一个有效时域因子来自把各轮 Bellman 残差沿未来轨迹求几何和；第二个来自把 Q 型误差转换成贪心策略的价值损失。覆盖条件只在范数转换时贡献 \(\sqrt C\)。因此界中的 \((1-\gamma)^{-2}\) 具有明确来源，不能仅凭压缩性把它自动缩成 \((1-\gamma)^{-1}\)。若采用更精细的方差或局部覆盖结构，才可能改善最坏情况传播。
+\end{annotationbox}
+
+\begin{bookobject}{Lemma}{4.5}{引理 4.5（统一回归 Bellman 误差界）}
+以至少 \(1-\delta\) 的概率，对所有 \(t=0,\ldots,K-1\) 同时有
+
+
+
+
+\[
+\|f_{t+1}-Tf_t\|_{2,\nu}^2\le\frac{20V_{\max}^2\ln(2|\mathcal F|^2K/\delta)}n+3\epsilon_{\mathrm{approx},\nu}^2.
+\]
+
+
+
+\end{bookobject}
+证明（固定目标、统一化与并合）。 固定 \(g\in\mathcal F\)，令 
+\[
+y_i:=r_i+\gamma\max_{a'}g(s_i',a').
+\]
+ 则 
+\[
+\mathbb E[y_i\mid s_i,a_i]=(Tg)(s_i,a_i),
+\qquad 0\le y_i\le1+\gamma V_{\max}=V_{\max}.
+\]
+ 由假设 4.2，存在 \(f_g^\star\in\mathcal F\) 使 \(\|f_g^\star-Tg\|_{2,\nu}\le\epsilon_{\mathrm{approx},\nu}\)。令 \(\widehat f_g\) 为以 \(y_i\) 为回归目标、在有限类 \(\mathcal F\) 上得到的 ERM。对固定 \(g\) 应用附录引理 A.11，并令固定目标的失败概率为 \(\delta'=\delta/(|\mathcal F|K)\)，得到 
+\[
+\|\widehat f_g-Tg\|_{2,\nu}^2
+\le\frac{20V_{\max}^2\ln(2|\mathcal F|K/\delta')}{n}
+ +3\epsilon_{\mathrm{approx},\nu}^2.
+\]
+ 再对所有 \(g\in\mathcal F\) 以及 \(K\) 个迭代取并合界，并代入 \(\delta'\)，得到 
+\[
+\|\widehat f_g-Tg\|_{2,\nu}^2
+\le\frac{20V_{\max}^2\ln(2|\mathcal F|^2K/\delta)}n
+ +3\epsilon_{\mathrm{approx},\nu}^2.
+\]
+ 由于 FQI 的第 \(t+1\) 次更新正是令 \(g=f_t\)、\(f_{t+1}=\widehat f_{f_t}\)，该界同时适用于所有实际迭代。
+
+
+
+定理 4.3 的证明：用引理 4.5 令
+
+
+
+\[
+\varepsilon=\sqrt{\frac{20V_{\max}^2\ln(2|\mathcal F|^2K/\delta)}n}+\sqrt3\,\epsilon_{\mathrm{approx},\nu},
+\]
+
+
+
+再代入引理 4.4 并取 \(k=K\)。
+
+\begin{annotationbox}[有限类假设用在何处]{易错点}
+\(|\mathcal F|\) 只通过对候选目标和回归函数的并合界进入对数项。若 \(\mathcal F\) 是无限类，定理不能通过把 \(|\mathcal F|\) 形式上替换为无穷继续使用；需要 Rademacher complexity、covering number 或其他统一收敛工具。算法仍可运行，但当前统计保证的前提已经改变。
+\end{annotationbox}
+
+\subsubsection{没有覆盖：最小不可能性}
+
+\begin{bookobject}{Proposition}{4.6}{命题 4.6（无覆盖则离线 RL 不可能）}
+存在数据分布 \(\nu\) 和两个折扣 MDP \(M_+,M_-\)，使它们产生完全相同的数据分布但最优策略不同。对任意算法 \(A\) 输出的 \(\widehat\pi\)，
+
+
+
+
+\[
+\max\left\{\mathbb E_{D\sim M_+}[V^\star-V^{\widehat\pi}],\mathbb E_{D\sim M_-}[V^\star-V^{\widehat\pi}]\right\}\ge\frac14V_{\max}.
+\]
+
+
+
+\end{bookobject}
+证明（支持错配与随机化下界）。 取单状态 \(s\)、两个动作并令动力学自循环，\(\nu(s,a_0)=1\)、\(\nu(s,a_1)=0\)。两个 MDP 都有 \(r(s,a_0)=1/2\)；在 \(M_+\) 中 \(r(s,a_1)=1\)，在 \(M_-\) 中 \(r(s,a_1)=0\)。因为离线数据永远只包含 \((s,a_0)\)，两者产生完全相同的数据分布，任何算法的输出分布也相同。
+
+
+若算法以概率 \(p\) 选择 \(a_1\)，则在 \(M_+\) 中以概率 \(1-p\) 选择次优的 \(a_0\)，期望损失为 
+\[
+L_+(p)=(1-p)\frac{V_{\max}}2;
+\]
+ 在 \(M_-\) 中以概率 \(p\) 选择次优的 \(a_1\)，期望损失为 
+\[
+L_-(p)=p\frac{V_{\max}}2.
+\]
+ 所以 
+\[
+\max\{L_+(p),L_-(p)\}\ge\frac{V_{\max}}4,
+\]
+ 而 \(p=1/2\) 达到最小极大值。最后，选择 \(a_1\) 的策略在 \(d_\mu^\pi\) 下给该动作占用质量 1，而 \(\nu(s,a_1)=0\)，所以密度比为无穷；这正是假设 4.1 排除的支持错配。
+
+\begin{explanationbox}[无覆盖不可能性是不可辨识而非优化失败]
+两个 MDP 在数据支持上完全一致，因此任何离线算法观察到的随机数据分布都相同；无论计算能力、模型容量或优化器多强，都不能判断未观测动作在哪个环境中更好。随机化输出只能在两个环境的损失之间折中，不能同时消除二者。这类 lower bound 说明 offline RL 的核心风险不是训练误差，而是 counterfactual action 的信息缺失。
+\end{explanationbox}
+
+\subsection{可选：无知策略搜索与时域障碍}
+设为 \(H\) 时域 MDP，\(\Pi\) 为有限确定性策略类，目标是 \(\max_{\pi\in\Pi}V_0^\pi(\mu)\)，不假设可实现性或 Bellman 闭包。行为策略每步均匀随机选动作，收集 \(N\) 条轨迹。对 \(\pi\) 的重要性采样估计
+
+
+
+\[
+\widehat V_0^\pi(\mu)=\frac1N\sum_{n=1}^Nw(\tau^{(n)};\pi)\sum_{t=0}^{H-1}r_t^{(n)},
+\qquad w(\tau;\pi)=|\mathcal A|^H\mathbf1\{\pi(s_t)=a_t\ \forall t\}.
+\]
+
+
+
+它无偏，但只有整条轨迹动作序列与 \(\pi\) 匹配时权重非零，该事件概率为 \(|\mathcal A|^{-H}\)。因此方差按 \(|\mathcal A|^H\) 增长，并合界给出同时对所有 \(\pi\in\Pi\)
+
+
+
+\[
+|V_0^\pi(\mu)-\widehat V_0^\pi(\mu)|\lesssim H|\mathcal A|^{H/2}\sqrt{\frac{\log(|\Pi|/\delta)}N}.
+\]
+
+
+
+从共享数据选择近最优策略在最坏情况下需要关于 \(H\) 指数的样本。平衡 \(|\mathcal A|\) 叉树中只有一片叶子有奖励的“干草堆中的针”实例还表明，即使有生成模型，也要以 \(\Omega(|\mathcal A|^H)\) 次样本找到奖励路径。
+
+\begin{annotationbox}[重要性权重为何随时域爆炸]{直观理解}
+行为策略必须连续 \(H\) 步都与目标策略动作一致，匹配概率为 \(|\mathcal A|^{-H}\)；逆概率权重因此达到 \(|\mathcal A|^H\)。估计仍无偏，但绝大多数轨迹权重为零，少数匹配轨迹主导方差。逐步或边际重要性采样可以在特定结构下降低方差，却不能在完全无结构的最坏情况下消除寻找稀有奖励路径的指数信息代价。
+\end{annotationbox}
+
+\begin{referencebox}[FQI、Q-learning 与 DQN]
+三者都以最优 Bellman 目标更新动作价值。Q-learning \cite{watkins1992qlearning} 对单条转移做随机近似更新；FQI 在固定批数据上完成一轮监督回归后再更新目标；DQN \cite{mnih2015dqn} 用神经网络、经验回放和延迟目标网络近似这一 fitted 思路。DQN 的工程稳定机制不等价于本节的覆盖与有限类假设，因此本定理不能直接作为深度网络收敛保证。它提供的是理解数据覆盖、目标漂移和 Bellman 逼近误差的理论基线。
+\end{referencebox}
+
+\begin{referencebox}[与 actor--critic、GAE 和 PPO 的接口]
+FQI 属于 value-based control：先近似最优 Q 函数，再全局贪心。actor--critic \cite{konda2000actor} 维护显式策略，critic 估计价值或 advantage；GAE \cite{schulman2015gae} 组合多步 TD 残差，PPO \cite{schulman2017ppo} 再限制 actor 的概率比更新。二者仍面对相同的离线难题：critic 的误差必须在新策略访问分布上受控。覆盖不足时，换成策略梯度目标不会自动恢复未观测动作的信息。
+\end{referencebox}
+
+
+\subsection{文献备注}
+集中性系数见 Munos [2003, 2005]；样本化 fitted 方法见 Munos [2005]、Szepesvári 与 Munos [2005]、Antos 等 [2008]、Lazaric 等 [2016]；offline RL 的覆盖讨论见 Chen 与 Jiang [2019]。Kearns 等 [2000] 的 trajectory-tree 观点把强化学习化为复用数据的监督学习；Kakade [2003] 进一步研究了以状态空间规模换取时域指数依赖的样本复杂度权衡。
+
+\section*{讲义新增参考文献}
+\begin{thebibliography}{99}
+\bibitem{jin2020linear} C. Jin, Z. Yang, Z. Wang, and M. I. Jordan. Provably Efficient Reinforcement Learning with Linear Function Approximation. \emph{COLT}, 2020.
+\bibitem{watkins1992qlearning} C. J. C. H. Watkins and P. Dayan. Q-learning. \emph{Machine Learning}, 1992.
+\bibitem{mnih2015dqn} V. Mnih et al. Human-level Control through Deep Reinforcement Learning. \emph{Nature}, 2015.
+\bibitem{konda2000actor} V. R. Konda and J. N. Tsitsiklis. Actor-Critic Algorithms. \emph{NeurIPS}, 2000.
+\bibitem{schulman2015gae} J. Schulman, P. Moritz, S. Levine, M. Jordan, and P. Abbeel. High-Dimensional Continuous Control Using Generalized Advantage Estimation. \emph{ICLR}, 2016.
+\bibitem{schulman2017ppo} J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov. Proximal Policy Optimization Algorithms. arXiv:1707.06347, 2017.
+\end{thebibliography}
+
+\end{document}

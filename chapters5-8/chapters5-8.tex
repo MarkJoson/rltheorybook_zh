@@ -1,0 +1,2078 @@
+% Compile with: xelatex chapters5-8.tex
+\documentclass[9pt,a4paper]{extarticle}
+\usepackage[UTF8]{ctex}
+\setmainfont{DejaVu Serif}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{amsmath,amssymb,amsfonts,mathtools}
+\usepackage{graphicx,booktabs,longtable,array}
+\usepackage{xcolor,hyperref,tcolorbox,enumitem,float}
+\usetikzlibrary{positioning}
+\tcbuselibrary{breakable,skins}
+\hypersetup{colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black}
+\setlist{nosep,leftmargin=2em}
+\linespread{1}\selectfont
+\setlength{\parskip}{0.35em plus 0.1em minus 0.1em}
+\newtcolorbox{explanationbox}[1][]{breakable,colback=yellow!5,colframe=orange!65!black,title={【讲义讲解】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{annotationbox}[2][]{breakable,colback=blue!3,colframe=blue!55!black,title={【#2】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newtcolorbox{referencebox}[1][]{breakable,colback=green!3,colframe=green!45!black,title={【参考说明】#1},fonttitle=\bfseries,boxrule=.6pt,arc=2mm,top=3pt,bottom=3pt,before skip=5pt,after skip=5pt}
+\newcommand{\SourceAnchor}[1]{\hypertarget{#1}{}}
+\input{formal_blocks.tex}
+
+\begin{document}
+\ifdefined\RLBookMaster\else
+\title{第 5--8 章：探索、线性 MDP 与 Bellman 秩}
+\author{}
+\date{}
+\maketitle
+\input{copyright_notice.tex}
+\tableofcontents
+\fi
+
+\setcounter{section}{4}
+\SourceAnchor{src-c05-chapter}
+\section{多臂赌博机与线性赌博机}
+
+赌博机问题是序贯决策中“探索--利用”矛盾的最小模型。它没有状态转移，却已经包含强化学习最核心的统计困难：学习者只能观察被选择动作的反馈，因而既要利用当前看起来最好的动作，又要主动收集足以排除其他动作的数据。本章先分析有限动作的多臂赌博机，再把动作表示推广到连续的线性决策集合。
+
+\subsection{多臂赌博机与遗憾}
+
+设动作集合为 $[K]=\{1,\ldots,K\}$。第 $t$ 轮选择动作 $I_t$ 后，学习者观察奖励 $r_t\in[-1,1]$；动作 $a$ 的未知均值为 $\mu_a$。记
+\[
+  \mu^\star=\max_{a\in[K]}\mu_a,
+  \qquad a^\star\in\arg\max_{a\in[K]}\mu_a,
+  \qquad \Delta_a=\mu^\star-\mu_a.
+\]
+在时域 $T$ 上，伪遗憾为
+\[
+  R_T=T\mu^\star-\sum_{t=0}^{T-1}\mu_{I_t}
+      =\sum_{a=1}^K\Delta_a N_T(a),
+  \qquad
+  N_T(a)=\sum_{t=0}^{T-1}\mathbf 1\{I_t=a\}.
+\]
+第二个等式把性能损失分解为“动作差距乘以被选次数”，是本章所有分析的入口。
+
+\begin{annotationbox}[伪遗憾与实现遗憾不是同一个随机量]{易错点}
+伪遗憾用期望奖励 $\mu_{I_t}$ 计价，而实现遗憾还包含实际奖励噪声。前者直接刻画策略选择造成的损失，并满足上面的精确计数分解；后者与前者之差通常再由鞅浓缩控制。不要把高概率伪遗憾界未经处理直接解释为每条奖励轨迹上的实现遗憾界。
+\end{annotationbox}
+
+\begin{explanationbox}[为什么次线性遗憾意味着学会了利用]
+若 $R_T=o(T)$，则平均每轮损失 $R_T/T$ 趋于零，说明次优动作所占比例最终足够小。但这不要求算法在有限时间后永远停止探索：UCB 一类方法会持续以递减频率检查次优动作，以防早期噪声造成错误确信。固定置信度的纯识别目标与累计遗憾目标因此不同；前者关心最后选出的动作，后者还要为学习过程中每一次次优选择付费。
+\end{explanationbox}
+
+\subsection{探索后承诺}
+
+\SourceAnchor{src-c05-alg03}
+\begin{bookobject}{Algorithm}{3}{算法 3：探索后承诺（ETC）}
+\textbf{输入：}探索长度 $m\in\mathbb N$。
+\begin{enumerate}
+\item 以任意次序将每个动作 $a\in[K]$ 恰好选择 $m$ 次，并由这 $m$ 个样本计算经验均值 $\widehat\mu(a)$。
+\item 令 $\widehat a\in\arg\max_{a\in[K]}\widehat\mu(a)$。
+\item 在所有剩余轮次中选择 $I_t=\widehat a$。
+\end{enumerate}
+\end{bookobject}
+
+
+探索后承诺（explore-then-commit, ETC）先对每个动作采样 $m$ 次，计算经验均值 $\widehat\mu(a)$，随后在剩余轮次始终选择
+\[
+  \widehat a\in\arg\max_{a\in[K]}\widehat\mu(a).
+\]
+\SourceAnchor{src-c05-prop0501}
+\begin{bookobject}{Proposition}{5.1}{命题 5.1（ETC 的差距依赖界）}
+固定 $\delta\in(0,1)$。令 $\Delta_{\min}=\min_{a\ne a^\star}\Delta_a$。若 ETC 对每个动作探索 $m$ 次，且
+\[
+ m\ge \frac{8}{\Delta_{\min}^2}\log\frac{2K}{\delta},
+\]
+则以至少 $1-\delta$ 的概率有 $\widehat a=a^\star$，而且
+\[
+ R_T\le m\sum_{a\ne a^\star}\Delta_a
+ \le \frac{8\sum_{a\ne a^\star}\Delta_a}{\Delta_{\min}^2}
+ \log\frac{2K}{\delta}.
+\]
+\end{bookobject}
+
+\textbf{证明。}每个动作被选择 $m$ 次后，Hoeffding 不等式说明，以至少 $1-\delta$ 的概率，对所有
+$a\in[K]$ 同时有
+\[
+ |\widehat\mu(a)-\mu_a|
+ \le\sqrt{\frac{2\log(2K/\delta)}{m}}
+ \le\frac{\Delta_{\min}}2.
+\]
+在此事件上，对任意 $a\ne a^\star$，有
+$\widehat\mu(a^\star)\ge\mu_{a^\star}-\Delta_{\min}/2
+>\mu_a+\Delta_{\min}/2\ge\widehat\mu(a)$，故算法承诺到 $a^\star$。此后的遗憾为零，遗憾只来自探索阶段；代入 $m$ 的条件即得结论。\(\square\)
+
+\begin{annotationbox}[ETC 的参数为何暴露了它的局限]{公式解读}
+探索长度按 $\Delta_{\min}^{-2}$ 增长，这是区分两个均值所需的典型样本量；但 $\Delta_{\min}$ 恰恰是未知参数。取 $m$ 太小会以不可忽略概率永久承诺到错误动作，取 $m$ 太大又会给明显次优动作浪费样本。UCB 的核心改进不是改变浓缩率，而是把固定探索长度改成由数据驱动的逐动作停止机制。
+\end{annotationbox}
+
+\subsection{置信上界算法}
+
+记第 $t$ 轮之前动作 $a$ 的选择次数和经验均值为
+\[
+ N_t(a)=\sum_{s=0}^{t-1}\mathbf1\{I_s=a\},\qquad
+ \widehat\mu_t(a)=\frac1{N_t(a)}\sum_{s=0}^{t-1}\mathbf1\{I_s=a\}r_s.
+\]
+
+\SourceAnchor{src-c05-alg04}
+\begin{bookobject}{Algorithm}{4}{算法 4：UCB}
+\textbf{输入：}时域 $T$，失败概率 $\delta$。
+\begin{enumerate}
+\item 对 $a=1,2,\ldots,K$，选择 $I_{a-1}=a$ 并观察奖励 $r_{a-1}$。
+\item 对 $t=K,K+1,ldots,T-1$，令
+\[
+ I_t\in\arg\max_{a\in[K]}
+ \left(\widehat\mu_t(a)+\sqrt{\frac{2\log(2TK/\delta)}{N_t(a)}}\right),
+\]
+选择 $I_t$ 并观察奖励 $r_t$。
+\end{enumerate}
+\end{bookobject}
+
+
+UCB 先各选择一次动作。此后在第 $t$ 轮计算
+\[
+  \operatorname{UCB}_t(a)
+  =\widehat\mu_t(a)+
+    \sqrt{\frac{2\log(2TK/\delta)}{N_t(a)}},
+  \qquad
+  I_t\in\arg\max_a\operatorname{UCB}_t(a).
+\]
+其中 $N_t(a)$ 与 $\widehat\mu_t(a)$ 只使用第 $t$ 轮之前的数据。
+
+\begin{annotationbox}[“乐观”如何同时实现探索与利用]{直观理解}
+经验均值代表利用，置信半径代表信息不足的价格。一个动作若均值高，会因第一项被选；若样本少，会因第二项被选。随着该动作被反复选择，半径按 $N_t(a)^{-1/2}$ 缩小，算法便只在“看起来好”或“仍不能排除很好”时继续投入样本。这是从 concentration 到 UCB 的直接连接。
+\end{annotationbox}
+
+\SourceAnchor{src-c05-thm0502}
+\begin{bookobject}{Theorem}{5.2}{定理 5.2}
+以至少 $1-\delta$ 的概率，UCB 满足
+\[
+ R_T=O\!\left(
+ \min\left\{
+ \sqrt{KT\log\frac{TK}{\delta}},
+ \sum_{a\ne a^\star}\frac{\log(TK/\delta)}{\Delta_a}
+ \right\}+K\right).
+\]
+第一项是与差距无关的界，适合动作几乎难以区分时；第二项是依赖差距的界，说明固定次优动作只被选择对数次。
+\end{bookobject}
+
+\subsubsection*{统一浓缩事件}
+
+\SourceAnchor{src-c05-lem0503}
+\begin{bookobject}{Lemma}{5.3}{引理 5.3（经验均值的一致浓缩）}
+以至少 $1-\delta$ 的概率，对所有 $t\in\{K,\ldots,T-1\}$ 和 $a\in[K]$ 同时有
+\[
+ |\widehat\mu_t(a)-\mu_a|
+ \le\sqrt{\frac{2\log(2TK/\delta)}{N_t(a)}}.
+\]
+
+对所有动作 $a$ 和样本数 $n\le T$ 同时应用 Hoeffding 不等式与联合界，可得以至少 $1-\delta$ 的概率，
+\[
+ \left|\widehat\mu_n(a)-\mu_a\right|
+ \le \sqrt{\frac{2\log(2TK/\delta)}{n}}
+ \quad\text{对所有 }a,n\text{ 成立}.
+\]
+这种按“动作与访问次数”统一的事件允许 $I_t$ 自适应依赖历史，而不需要把自适应选择误当作独立样本。
+\end{bookobject}
+
+\textbf{证明。}固定动作 $a$ 和访问次数 $n\in[T]$，令 $\widehat\mu_{a,n}$ 为动作 $a$ 前 $n$ 次奖励的均值。Hoeffding 不等式给出
+\[
+ \Pr\!\left(
+ |\widehat\mu_{a,n}-\mu_a|>
+ \sqrt{\frac{2\log(2TK/\delta)}n}\right)
+ \le\frac{\delta}{TK}.
+\]
+对 $(a,n)\in[K]\times[T]$ 联合，再在第 $t$ 轮代入 $n=N_t(a)$，即得结论。\(\square\)
+
+\begin{annotationbox}[自适应采样为什么不破坏均值浓缩]{推导补充}
+对固定动作 $a$，把它第 $1,2,\ldots$ 次被选择时观察到的奖励按局部时间排列，这一序列仍来自该动作的奖励分布。先对每个确定的局部样本数 $n$ 建立浓缩，再对 $a,n$ 联合，便得到一个对任意自适应访问时刻都有效的事件。错误做法是直接把随机的 $N_t(a)$ 代入只对预先固定样本量声明的概率界，却不提供时间统一性。
+\end{annotationbox}
+
+在该事件上，最优动作的上置信界不低于 $\mu^\star$。若第 $t$ 轮选择次优动作 $a$，则
+\[
+ \Delta_a\le
+ 2\sqrt{\frac{2\log(2TK/\delta)}{N_t(a)}}.
+\]
+因此 $N_T(a)\le 1+8\log(2TK/\delta)/\Delta_a^2$，代入遗憾分解得到依赖差距的界。
+
+对差距无关界，逐轮使用
+\[
+ \Delta_{I_t}\le
+ 2\sqrt{\frac{2\log(2TK/\delta)}{N_t(I_t)}}
+\]
+并按动作分组。由 $\sum_{n=1}^N n^{-1/2}\le2\sqrt N$ 与 Cauchy--Schwarz 不等式，
+\[
+ \sum_{t=K}^{T-1}\frac{1}{\sqrt{N_t(I_t)}}
+ \le 2\sum_{a=1}^K\sqrt{N_T(a)}
+ \le2\sqrt{KT}.
+\]
+
+\begin{annotationbox}[两类界来自同一个逐轮不等式]{公式解读}
+依赖差距的证明固定动作，把置信半径缩到小于 $\Delta_a$ 所需的访问次数解出来；差距无关的证明则不除以 $\Delta_a$，而是直接累计被选动作的半径。前者在所有次优差距有正下界时更精细，后者在 $\Delta_a\approx T^{-1/2}$ 时避免 $1/\Delta_a$ 爆炸。二者不是两个算法，而是同一乐观事件的两种求和方式。
+\end{annotationbox}
+
+\begin{referencebox}[从 UCB 到树搜索中的 UCT]
+UCT 在蒙特卡洛树搜索的每个树节点上，把可选分支视为局部赌博机并采用 UCB 型选择指标。两者共享“经验价值加不确定性奖励”的结构，但树搜索的回报分布会随下游策略和树结构更新而变化，并非标准平稳赌博机。因此多臂赌博机的 UCB 证明提供设计直觉，却不能不加条件地作为 UCT 的完整收敛或有限样本证明。
+\end{referencebox}
+
+\subsection{线性赌博机}
+
+\SourceAnchor{src-c05-alg05}
+\begin{bookobject}{Algorithm}{5}{算法 5：LinUCB（以乐观动作选择求解线性赌博机）}
+\textbf{输入：}正则化参数 $\lambda>0$，置信半径序列 $(\beta_t)_{t\ge0}$。
+\begin{enumerate}
+\item 初始化 $\Sigma_0\leftarrow\lambda I$、$b_0\leftarrow0$。
+\item 对 $t=0,1,2,\ldots$：计算 $\widehat\mu_t\leftarrow\Sigma_t^{-1}b_t$；选择
+\[
+ x_t\in\arg\max_{x\in\mathcal D}
+ \left(\widehat\mu_t^\top x+sqrt{\beta_t}\sqrt{x^\top\Sigma_t^{-1}x}\right),
+\]
+并观察奖励 $r_t$；随后更新
+\[
+ b_{t+1}\leftarrow b_t+r_tx_t,qquad
+ \Sigma_{t+1}\leftarrow\Sigma_t+x_tx_t^\top.
+\]
+\end{enumerate}
+\end{bookobject}
+
+
+设决策集合 $\mathcal D\subset\mathbb R^d$ 紧致，未知参数为 $\mu^\star\in\mathbb R^d$。第 $t$ 轮选择 $x_t\in\mathcal D$ 并观察
+\[
+ r_t=\langle\mu^\star,x_t\rangle+\eta_t,
+\]
+其中噪声对历史条件均值为零且为 $\sigma^2$-次高斯。最优动作
+\(x^\star\in\arg\max_{x\in\mathcal D}\langle\mu^\star,x\rangle\)，遗憾为
+\[
+ R_T=\sum_{t=0}^{T-1}
+ \langle\mu^\star,x^\star-x_t\rangle.
+\]
+
+LinUCB 使用带岭正则的最小二乘估计：
+\[
+ \Sigma_t=\lambda I+\sum_{\tau<t}x_\tau x_\tau^\top,
+ \qquad b_t=\sum_{\tau<t}r_\tau x_\tau,
+ \qquad \widehat\mu_t=\Sigma_t^{-1}b_t,
+\]
+并选择
+\[
+ x_t\in\arg\max_{x\in\mathcal D}
+ \left\{\langle\widehat\mu_t,x\rangle+
+ \sqrt{\beta_t}\,\|x\|_{\Sigma_t^{-1}}\right\}.
+\]
+
+\begin{annotationbox}[椭球范数为何是正确的不确定性尺度]{公式解读}
+$\Sigma_t$ 汇总已观测特征方向上的信息。若方向 $x$ 已被充分覆盖，则 $x^\top\Sigma_t^{-1}x$ 小；若 $x$ 指向数据未覆盖的子空间，该量就大。在置信事件
+$\|\widehat\mu_t-\mu^\star\|_{\Sigma_t}\le\sqrt{\beta_t}$
+上，广义 Cauchy--Schwarz 不等式给出
+\(\lvert\langle\widehat\mu_t-\mu^\star,x\rangle\rvert
+\le\sqrt{\beta_t}\|x\|_{\Sigma_t^{-1}}\)，所以该奖励正好是方向 $x$ 的预测误差上界。
+\end{annotationbox}
+
+置信集合写作
+\[
+ \operatorname{BALL}_t=
+ \left\{\mu\in\mathbb R^d:
+ (\widehat\mu_t-\mu)^\top\Sigma_t(\widehat\mu_t-\mu)\le\beta_t\right\}.
+\tag{5.1}
+\]
+算法第 $t$ 轮的目标正是
+$\max_{x\in\mathcal D}\max_{\mu\in\operatorname{BALL}_t}\mu^\top x$。即使能够在线性时间内求解
+$\max_{x\in\mathcal D}\nu^\top x$，包含椭球宽度的乐观优化在一般 $\mathcal D$ 上仍可能计算困难。
+
+\SourceAnchor{src-c05-thm0504}
+\begin{bookobject}{Theorem}{5.4}{定理 5.4}
+假设对所有 $x\in\mathcal D$ 有 $|\langle\mu^\star,x\rangle|\le1$、$\|x\|_2\le B$、$\|\mu^\star\|_2\le W$，且噪声 $\eta_t$ 条件 $\sigma^2$-次高斯。\footnote{次高斯随机变量的定义见附录定义 A.2。}取
+\[
+ \lambda=\frac{\sigma^2}{W^2},\qquad
+ \beta_t=\sigma^2\left(
+ 2+4d\log\left(1+\frac{tB^2W^2}{d\sigma^2}\right)
+ +8\log\frac4\delta\right).
+\]
+则以至少 $1-\delta$ 的概率，对所有 $T\ge1$ 同时有
+\[
+ R_T\le c\sigma\sqrt T\left[
+ d\log\left(1+\frac{TB^2W^2}{d\sigma^2}\right)
+ +\log\frac4\delta\right],
+\]
+其中 $c$ 是绝对常数。特别地，
+\[
+ R_T=\widetilde O(d\sqrt T).
+\]
+\end{bookobject}
+
+\SourceAnchor{src-c05-thm0505}
+\begin{bookobject}{Theorem}{5.5}{定理 5.5（下界）}
+存在线性赌博机实例的一个分布，其奖励位于 $[-1,1]$ 且 $\sigma^2\le1$，使任意随机算法在所有满足
+\[
+ T\ge\max\{256,d^2/16\}
+\]
+的时域上都满足
+\[
+ \mathbb E_{\mu^\star}\mathbb E[R_T]\ge\frac1{2500}d\sqrt T.
+\]
+内层期望取自交互奖励与算法随机性。
+
+\end{bookobject}
+故维度与时域的主阶不能整体改善。本章只证明上界；下界的来源见文献备注。
+
+令 $\Sigma_{\mathcal D}$ 为 D-optimal 设计矩阵，作坐标变换
+$\widetilde x=\Sigma_{\mathcal D}^{-1/2}x$、
+$\widetilde\mu^\star=\Sigma_{\mathcal D}^{1/2}\mu^\star$。则奖励保持不变，并有
+$\|\widetilde x\|_2\le\sqrt d$、$\|\widetilde\mu^\star\|_2\le1$。
+
+\SourceAnchor{src-c05-cor0506}
+\begin{bookobject}{Corollary}{5.6}{推论 5.6}
+若 $|\mu^{\star\top}x|\le1$ 且噪声为 $\sigma^2$-次高斯，在预条件坐标中取
+\[
+ \lambda=\sigma^2,qquad
+ \beta_t=\sigma^2\left(2+4d\log(1+t)+8\log\frac4\delta\right),
+\]
+则以至少 $1-\delta$ 的概率，对所有 $T\ge1$ 同时有
+\[
+ R_T\le c\sigma\sqrt T\left[d\log\left(1+\frac{T}{\sigma^2}\right)+\log\frac4\delta\right].
+\]
+\end{bookobject}
+
+\begin{annotationbox}[岭正则项不是纯数值技巧]{易错点}
+分解
+\[
+ \widehat\mu_t-\mu^\star
+ =\Sigma_t^{-1}\sum_{\tau<t}x_\tau\eta_\tau
+   -\lambda\Sigma_t^{-1}\mu^\star
+\]
+显示误差既含随机噪声项，也含正则偏差项。$\lambda$ 保证初期矩阵可逆，但同时引入由 $\sqrt\lambda\,W$ 控制的偏差；置信半径必须同时覆盖二者。只保留噪声项会在样本很少时得到错误的置信集合。
+\end{annotationbox}
+
+\subsection{LinUCB 的遗憾分析}
+
+定理 5.4 的证明分两步：先证明真实参数在所有时刻同时属于置信椭球，再在此事件上用
+$\log\det(\Sigma_t)$ 势能累计遗憾。
+
+\SourceAnchor{src-c05-prop0507}
+\begin{bookobject}{Proposition}{5.7}{命题 5.7（置信性）}
+固定 $\delta\in(0,1)$。在定理 5.4 的条件下，
+\[
+\Pr\bigl(\forall t\ge0:\mu^\star\in\operatorname{BALL}_t\bigr)\ge1-\delta.
+\]
+
+\end{bookobject}
+
+定义单步遗憾
+$\operatorname{regret}_t=(\mu^\star)^\top x^\star-(\mu^\star)^\top x_t$。
+
+\SourceAnchor{src-c05-prop0508}
+\begin{bookobject}{Proposition}{5.8}{命题 5.8（平方遗憾和）}
+假设对所有 $x\in\mathcal D$ 有 $\|x\|_2\le B$，$(\beta_t)$ 单调不减且 $\beta_t\ge1$。若
+$\mu^\star\in\operatorname{BALL}_t$ 对 $t=0,ldots,T-1$ 成立，则
+\[
+\sum_{t=0}^{T-1}\operatorname{regret}_t^2
+ \le8\beta_Td\log\left(1+\frac{TB^2}{d\lambda}\right).
+\]
+
+\end{bookobject}
+
+\textbf{由命题 5.7 和命题 5.8 证明定理 5.4。}
+在置信事件上，Cauchy--Schwarz 不等式给出
+\[
+ R_T=\sum_{t<T}\operatorname{regret}_t
+ \le\sqrt{T\sum_{t<T}\operatorname{regret}_t^2}
+ \le\sqrt{8T\beta_Td\log\left(1+\frac{TB^2}{d\lambda}\right)}.
+\]
+代入定理中指定的 $\beta_T$ 和 $\lambda$ 并化简，即得结论。
+
+\SourceAnchor{src-c05-lem0509}
+\begin{bookobject}{Lemma}{5.9}{引理 5.9（椭球宽度）}
+对任意 $x\in\mathcal D$ 和 $\mu\in\operatorname{BALL}_t$，
+\[
+ |(\mu-\widehat\mu_t)^\top x|
+ \le\sqrt{\beta_t}\sqrt{x^\top\Sigma_t^{-1}x}.
+\]
+\end{bookobject}
+
+\textbf{证明。}由广义 Cauchy--Schwarz 不等式，
+\[
+ |(\mu-\widehat\mu_t)^\top x|
+ =|[\Sigma_t^{1/2}(\mu-\widehat\mu_t)]^\top\Sigma_t^{-1/2}x|
+ \le\|\mu-\widehat\mu_t\|_{\Sigma_t}\|x\|_{\Sigma_t^{-1}},
+\]
+再用置信椭球定义即得。\(\square\)
+
+令
+\[
+ w_t=\|x_t\|_{\Sigma_t^{-1}}.
+\]
+\SourceAnchor{src-c05-lem0510}
+\begin{bookobject}{Lemma}{5.10}{引理 5.10（遗憾由宽度控制）}
+若 $\mu^\star\in\operatorname{BALL}_t$ 且 $\beta_t\ge1$，则
+\[
+ \operatorname{regret}_t
+ \le\min\{2\sqrt{\beta_t}w_t,2\}
+ \le2\sqrt{\beta_T}\min\{w_t,1\}.
+\]
+\end{bookobject}
+
+\textbf{证明。}令 $\mu_t^+\in\arg\max_{\mu\in\operatorname{BALL}_t}\mu^\top x_t$。由 LinUCB 的动作选择与
+$\mu^\star\in\operatorname{BALL}_t$，
+\[
+ (\mu_t^+)^\top x_t
+ =\max_{x\in\mathcal D}\max_{\mu\in\operatorname{BALL}_t}\mu^\top x
+ \ge(\mu^\star)^\top x^\star.
+\]
+因此
+\[
+ \operatorname{regret}_t
+ \le(\mu_t^+-\mu^\star)^\top x_t
+ \le| (\mu_t^+-\widehat\mu_t)^\top x_t|
+ +| (\widehat\mu_t-\mu^\star)^\top x_t|
+ \le2\sqrt{\beta_t}w_t,
+\]
+最后由 $|\mu^{\star\top}x|\le1$ 得 $\operatorname{regret}_t\le2$。\(\square\)
+置信事件与乐观选择共同给出单步遗憾界
+\[
+ \langle\mu^\star,x^\star-x_t\rangle
+ \le 2\sqrt{\beta_T}\min\{w_t,1\}.
+\]
+上界中的截断来自单步遗憾本身有常数上界。矩阵行列式引理给出
+\[
+ \det(\Sigma_{t+1})=\det(\Sigma_t)(1+w_t^2),
+ \qquad
+ \det(\Sigma_T)=\det(\Sigma_0)\prod_{t<T}(1+w_t^2).
+\]
+由 $\min\{u,1\}\le2\log(1+u)$ 及迹--行列式关系可得椭圆势能引理
+\[
+ \sum_{t<T}\min\{w_t^2,1\}
+ \le2d\log\left(1+\frac{TB^2}{d\lambda}\right).
+\]
+最后用 Cauchy--Schwarz 不等式累计单步遗憾，即得 $\widetilde O(d\sqrt T)$。
+
+\SourceAnchor{src-c05-lem0511}
+\begin{bookobject}{Lemma}{5.11}{引理 5.11（行列式增长）}
+\[
+ \det(\Sigma_T)=\det(\Sigma_0)\prod_{t=0}^{T-1}(1+w_t^2).
+\]
+\end{bookobject}
+
+\textbf{证明。}由 $\Sigma_{t+1}=\Sigma_t+x_tx_t^\top$ 和矩阵行列式引理，
+$\det(\Sigma_{t+1})=\det(\Sigma_t)(1+x_t^\top\Sigma_t^{-1}x_t)$。从 $t=0$ 迭代到 $T-1$ 即得。\(\square\)
+
+\SourceAnchor{src-c05-lem0512}
+\begin{bookobject}{Lemma}{5.12}{引理 5.12（椭圆势能）}
+对任意满足 $\|x_t\|_2\le B$ 的序列，
+\[
+ \log\frac{\det\Sigma_T}{\det\Sigma_0}
+ \le d\log\left(1+\frac{TB^2}{d\lambda}\right),
+\qquad
+ \sum_{t<T}\min\{w_t^2,1\}
+ \le2d\log\left(1+\frac{TB^2}{d\lambda}\right).
+\]
+\end{bookobject}
+
+\subsubsection*{【推导补充】引理 5.12 的完整证明}
+
+由 $\Sigma_{t+1}=\Sigma_t+x_tx_t^\top$ 和矩阵行列式引理，
+\[
+ \log\frac{\det\Sigma_T}{\det\Sigma_0}
+ =\sum_{t<T}\log(1+w_t^2).
+\]
+对 $u\ge0$，有 $\min\{u,1\}\le2\log(1+u)$，故
+\[
+ \sum_{t<T}\min\{w_t^2,1\}
+ \le2\log\frac{\det\Sigma_T}{\det\Sigma_0}.
+\]
+又因为 $\Sigma_0=\lambda I$，并且半正定矩阵的行列式不超过平均特征值的 $d$ 次方，
+\[
+ \det\Sigma_T
+ \le\left(\frac{\operatorname{tr}\Sigma_T}{d}\right)^d
+ \le\left(\lambda+\frac{TB^2}{d}\right)^d.
+\]
+同时 $\det\Sigma_0=\lambda^d$。代回即得
+\[
+ \sum_{t<T}\min\{w_t^2,1\}
+ \le2d\log\left(1+\frac{TB^2}{d\lambda}\right).
+ \qquad\square
+\]
+
+\textbf{命题 5.8 的证明。}由引理 5.10、$\beta_t$ 的单调性和引理 5.12，
+\[
+ \sum_{t<T}\operatorname{regret}_t^2
+ \le4\sum_{t<T}\beta_t\min\{w_t^2,1\}
+ \le4\beta_T\sum_{t<T}\min\{w_t^2,1\}
+ \le8\beta_Td\log\left(1+\frac{TB^2}{d\lambda}\right).
+ \qquad\square
+\]
+
+\subsubsection{置信性分析}
+
+\textbf{命题 5.7 的证明。}回忆
+$\Sigma_t=\lambda I+\sum_{\tau<t}x_\tau x_\tau^\top$ 以及
+$\widehat\mu_t=\Sigma_t^{-1}\sum_{\tau<t}r_\tau x_\tau$。由
+$r_\tau=(\mu^\star)^\top x_\tau+\eta_\tau$，
+\[
+ \widehat\mu_t-\mu^\star
+ =\Sigma_t^{-1}\sum_{\tau<t}\eta_\tau x_\tau
+ -\lambda\Sigma_t^{-1}\mu^\star.
+\]
+于是
+\[
+ \|\widehat\mu_t-\mu^\star\|_{\Sigma_t}
+ \le\left\|\sum_{\tau<t}\eta_\tau x_\tau\right\|_{\Sigma_t^{-1}}
+ +\lambda\|\mu^\star\|_{\Sigma_t^{-1}}
+ \le\left\|\sum_{\tau<t}\eta_\tau x_\tau\right\|_{\Sigma_t^{-1}}
+ +\sqrt\lambda\,\|\mu^\star\|_2.
+\]
+自归一化鞅不等式说明，以至少 $1-\delta$ 的概率，对所有 $t\ge0$ 同时有
+\[
+ \left\|\sum_{\tau<t}\eta_\tau x_\tau\right\|_{\Sigma_t^{-1}}
+ \le\sigma\sqrt{2\log\left(
+ \frac{\det(\Sigma_t)^{1/2}\det(\Sigma_0)^{-1/2}}{\delta}
+ \right)}.
+\]
+结合引理 5.12 的行列式界、$\|\mu^\star\|_2\le W$、
+$\lambda=\sigma^2/W^2$ 以及定理 5.4 对 $\beta_t$ 的选择，得到
+$\|\widehat\mu_t-\mu^\star\|_{\Sigma_t}\le\sqrt{\beta_t}$，即
+$\mu^\star\in\operatorname{BALL}_t$ 对所有 $t$ 同时成立。\(\square\)
+
+\begin{annotationbox}[势能证明怎样避免按动作计数]{推导补充}
+有限臂 UCB 可对每个动作分别数访问次数，线性赌博机却可能有无限多个动作。行列式把“访问某个动作多少次”替换为“设计矩阵覆盖了多少个独立方向”：同一方向的重复观测边际收益递减，新方向则显著增加体积。因此复杂度取决于特征维数 $d$，而非 $|\mathcal D|$。
+\end{annotationbox}
+
+\begin{annotationbox}[D-optimal 预条件化的作用]{实现说明}
+若原始坐标中的 $B$ 或 $W$ 很大，理论界可能受任意特征缩放影响。可先利用决策集合的 D-optimal 设计寻找一个线性变换，使可行特征在新坐标中近似各向同性，再运行 LinUCB。这不会改变线性奖励的实质，却把界写成对坐标选择更稳健的形式。实现时要对 $\Sigma_t$ 使用 Cholesky 分解和秩一更新，避免显式计算逆矩阵。
+\end{annotationbox}
+
+\begin{referencebox}[线性赌博机与后续线性 MDP]
+LinUCB 的三件工具——自归一化浓缩、椭球置信宽度、椭圆势能——会在第 7 章逐阶段复用。关键差别是赌博机回归目标是即时奖励，而线性 MDP 的回归目标包含下一阶段的估计价值，是数据依赖的 bootstrap 目标；因此后者还需要对价值函数类作统一控制，不能只逐个固定目标套用线性回归界。
+\end{referencebox}
+
+\subsection{文献说明与进一步阅读}
+
+多臂赌博机和线性赌博机的现代综合参考是 Lattimore 与 Szepesv\'{a}ri（2020）。随机 $K$ 臂赌博机可追溯到 Robbins（1952）；UCB 等简单算法的早期尖锐遗憾保证由 Auer 等（2002）给出。随机线性赌博机由 Abe 与 Long（1999）提出，本章 LinUCB 的 $\sqrt T$ 遗憾分析沿用 Dani 等（2008）的路线；置信集合证明采用 Abbasi-Yadkori 等（2011）的自归一化浓缩框架。定理 5.5 的极小极大下界同样来自 Dani 等（2008）。
+
+LinUCB 每轮需要在置信椭球上求解乐观优化。即使 $\mathcal D$ 支持高效线性优化，一般动作集合上的椭球优化仍可能计算困难。Dani 等（2008）的标准替代办法，是用包含该 $\ell_2$ 椭球的多面体置信集（例如 $\ell_1$ 型集合）取代它，使乐观步骤化为有限次线性 oracle 调用；代价通常是遗憾界额外增加一个 $\sqrt d$ 因子，但算法由此可实现。
+\SourceAnchor{src-c06-chapter}
+\section{表格型 MDP 中的策略性探索}
+
+本章从无状态赌博机进入有限时域 MDP。状态转移使探索具有长期结构：当前动作的价值不仅取决于即时奖励，还取决于它能否把智能体带到有信息或高回报的后继状态。因此逐状态独立地做随机探索通常不足，需要把不确定性沿 Bellman 递推主动传播。
+
+\subsection{在线设置与随机探索的障碍}
+
+考虑时域为 $H$ 的分层表格型 MDP，状态集合大小为 $S$，动作集合大小为 $A$，初始状态固定为 $s_0$。阶段 $h$ 的奖励 $r_h(s,a)\in[0,1]$ 已知且确定，真实转移核为 $P_h^\star$。策略 $\pi$ 在第 $h$ 阶段的状态占用分布记为 $d_h^\pi$，其价值函数为 $V_h^\pi$。算法运行 $K$ 个回合，第 $k$ 回合采用策略 $\pi^k$，期望累计遗憾为
+\[
+ R_K=\mathbb E\left[\sum_{k=1}^K
+ \bigl(V_0^\star(s_0)-V_0^{\pi^k}(s_0)\bigr)\right].
+\]
+
+一条长度为 $H$、每层仅一个动作通向下一层而其他动作进入无回报吸收态的链，已经说明无目标随机探索可能需要约 $A^H$ 次尝试才能到达末端奖励。困难不在于单个状态动作很多，而在于获得深层反馈需要连续作出一串正确选择。
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[>=stealth,node distance=1.45cm,every node/.style={font=\small}]
+\node[draw,circle] (s0) {$s_0$};
+\node[draw,circle,right=of s0] (s1) {$s_1$};
+\node[right=of s1] (dots) {$\cdots$};
+\node[draw,circle,right=of dots] (sH) {$s_H$};
+\node[draw,circle,right=of sH] (sHp) {$s_{H+1}$};
+\draw[->] (s0) -- node[below] {$a_1$} (s1);
+\draw[->] (s1) -- node[below] {$a_1$} (dots);
+\draw[->] (dots) -- node[below] {$a_1$} (sH);
+\draw[->] (sH) -- node[below] {$a_1$} (sHp);
+\foreach \n in {s0,s1,sH} {
+  \draw[->,loop above] (\n) to node {$a_2,\ldots,a_A$} (\n);
+}
+\draw[->,loop above] (sHp) to node {$a_1$} (sHp);
+\end{tikzpicture}
+\caption{长度为 $H+2$ 的确定性链式 MDP。除 $r(s_{H+1},a_1)=1$ 外所有奖励均为零；图示情形可取 $A=4$。在每个中间状态，只有动作 $a_1$ 向右推进，其余动作不能推进。}
+\label{fig:strategic-chain}
+\end{figure}
+
+\begin{explanationbox}[策略性探索为什么必须把不确定性向前传播]
+若深层状态尚未访问，它的价值估计就高度不确定；这种不确定性应通过 Bellman 备份提高通向该状态的上游动作价值，从而诱导算法主动到达那里。只在当前状态均匀随机不能记住哪些动作序列通向未知区域，而乐观动态规划把“未来可能很好”转换成当前可执行的选择信号。这就是 UCB 从独立动作选择推广到 MDP 时新增的结构。
+\end{explanationbox}
+
+\begin{annotationbox}[期望遗憾中的两层随机性]{易错点}
+$V_0^{\pi^k}$ 已对执行固定策略后的轨迹随机性取期望，但 $\pi^k$ 又依赖此前随机数据，因此外层还要对学习过程取期望。高概率分析通常先在一个统一置信事件上控制条件遗憾，再加上失败事件至多 $KH$ 的损失。若直接把随机访问次数替换成其期望，容易丢失自适应依赖。
+\end{annotationbox}
+
+\subsection{UCBVI：带奖励奖金的价值迭代}
+
+\SourceAnchor{src-c06-alg06}
+\begin{bookobject}{Algorithm}{6}{算法 6：UCBVI（回合式表格 MDP）}
+\textbf{输入：}失败概率 $\delta$。
+\begin{enumerate}
+\item 对所有 $h,s,a,s'$ 初始化 $N_h^0(s,a)=0$ 和 $N_h^0(s,a,s')=0$。
+\item 对 $k=0,1,\ldots,K-1$：由计数构造 $\widehat P_h^k(\cdot\mid s,a)$（当 $N_h^k(s,a)=0$ 时任取分布）；按式 (6.1) 设置奖金；按式 (6.2) 反向计算
+$(\widehat V_h^k,\widehat Q_h^k,\pi_h^k)_{h=0}^{H-1}$；执行 $\pi^k$ 得到轨迹
+$(s_h^k,a_h^k,s_{h+1}^k)_{h=0}^{H-1}$；复制旧计数并将本回合访问到的三元组计数加一。
+\end{enumerate}
+\end{bookobject}
+
+
+记第 $k$ 回合前阶段 $h$ 的访问次数为
+\[
+ N_h^k(s,a)=\sum_{i<k}\mathbf1\{(s_h^i,a_h^i)=(s,a)\},
+\]
+并令 $\widehat P_h^k(\cdot\mid s,a)$ 为相应经验转移分布；未访问时可取任意分布。设
+\[
+ L=\log\frac{2SAHK}{\delta},
+ \qquad
+ b_h^k(s,a)=\min\left\{H-h,
+ 2H\sqrt{\frac{L}{N_h^k(s,a)+1}}\right\}.
+\tag{6.1}
+\]
+UCBVI 在每个回合开始时由后向前计算
+\[
+\begin{aligned}
+ \widehat Q_h^k(s,a)&=r_h(s,a)+b_h^k(s,a)
+ +\bigl(\widehat P_h^k\widehat V_{h+1}^k\bigr)(s,a),\\
+ \widehat V_h^k(s)&=
+ \min\left\{H-h,\max_{a\in\mathcal A}\widehat Q_h^k(s,a)\right\},\qquad
+ \pi_h^k(s)\in\arg\max_a\widehat Q_h^k(s,a).
+\end{aligned}
+\tag{6.2}
+\]
+并令 $\widehat V_H^k\equiv0$。
+
+上述反向递推记为式 (6.2)。算法最后执行该贪心策略一回合并更新计数。未访问状态动作对的经验模型可以任意选择，因为奖金已将其按最大不确定性处理。
+
+\begin{annotationbox}[截断并非无关紧要的排版简化]{实现说明}
+从阶段 $h$ 开始最多还可获得 $H-h$ 的总奖励，因此把乐观价值截断到这一范围不会破坏对 $V_h^\star$ 的上界。它还能限制模型误差项中的函数振幅，使浓缩界不被递归产生的虚假大值放大。实现时应先计算动作价值，再对状态取最大值并截断；若先截断每个加数，Bellman 结构会被改变。
+\end{annotationbox}
+
+\SourceAnchor{src-c06-thm0601}
+\begin{bookobject}{Theorem}{6.1}{定理 6.1（UCBVI 的简单遗憾界）}
+运行算法 6，并采用式 (6.1) 的奖金。对任意 $\delta\in(0,1)$，该基本版本满足
+\[
+ R_K=O\!\left(H^2S\sqrt{AK}\,L+\delta KH\right).
+\]
+取 $\delta=(KH)^{-1}$，可写成 $\widetilde O(H^2S\sqrt{AK})$。
+由于每回合的价值差总在 $[0,H]$ 内，平凡界为 $R_K\le KH$；因此这个预热分析在
+\end{bookobject}
+$K\gtrsim H^2S^2A$（忽略对数因子）之后才优于平凡界。这也反映出该证明仍带有较强的“模型规模”依赖。
+
+\subsection{置信事件与乐观性}
+
+\SourceAnchor{src-c06-lem0602}
+\begin{bookobject}{Lemma}{6.2}{引理 6.2（一致的 $\ell_1$ 转移浓缩）}
+固定 $\delta\in(0,1)$ 和 $L=\log(2SAHK/\delta)$。以至少 $1-\delta/2$ 的概率，对所有
+$h\in[H]$、$(s,a)$ 和满足 $N_h^k(s,a)\ge1$ 的回合 $k$ 同时有
+\[
+ \left\|\widehat P_h^k(\cdot\mid s,a)
+ -P_h^\star(\cdot\mid s,a)\right\|_1
+ \le2\sqrt{\frac{SL}{N_h^k(s,a)\vee1}}
+\]
+对所有 $h,k,s,a$ 同时成立。因而在同一事件上，对任意可能依赖数据的
+$f:\mathcal S\to[0,H]$，还有
+\[
+ \left|\bigl(\widehat P_h^k-P_h^\star\bigr)f(s,a)\right|
+ \le 2H\sqrt{\frac{SL}{N_h^k(s,a)}}.
+\]
+\end{bookobject}
+
+\textbf{证明。}固定 $(h,s,a)$，把它第 $n$ 次被访问时揭示的后继状态与一条预先耦合的
+独立同分布序列对应。记恰有 $n$ 个样本时的经验分布为
+$\widehat P_{h,n}(\cdot\mid s,a)$。由命题 A.8，以至少 $1-\delta'$ 的概率，
+\[
+ \|\widehat P_{h,n}-P_h^\star\|_1
+ \le \sqrt S\left(\frac1{\sqrt n}
+ +\sqrt{\frac{\log(1/\delta')}{2n}}\right)
+ \le 2\sqrt{\frac{S\log(1/\delta')}{n}}.
+\]
+后一不等式使用了下面所取 $\delta'\le1/2$。令
+$\delta'=\delta/(2SAHK)$，并对全部 $h,s,a$ 以及
+$n\in\{1,\ldots,K\}$ 作并合界。若随机计数 $N_h^k(s,a)=n$，则
+$\widehat P_h^k=\widehat P_{h,n}$，所以无需对停止时刻另作假设便得到所述一致结论。
+最后由 H\"older 不等式
+\(
+ |(\widehat P-P)^\top f|\le\|\widehat P-P\|_1\|f\|_\infty
+\)
+和 $\|f\|_\infty\le H$ 得到第二个界。\(\square\)
+
+若只把模型误差作用在固定的最优价值 $V_{h+1}^\star$ 上，则标量浓缩给出更精细的
+
+\SourceAnchor{src-c06-lem0603}
+\begin{bookobject}{Lemma}{6.3}{引理 6.3（针对 $V^\star$ 的模型误差）}
+固定同样的 $\delta,L$。以至少 $1-\delta/2$ 的概率，对所有 $h,s,a$ 和满足 $N_h^k(s,a)\ge1$ 的 $k$ 同时有
+\[
+ \bigl((\widehat P_h^k-P_h^\star)V_{h+1}^\star\bigr)(s,a)
+ \le H\sqrt{\frac{L}{N_h^k(s,a)\vee1}},
+\]
+这里没有额外的 $\sqrt S$。
+\end{bookobject}
+
+\textbf{证明。}固定 $(h,s,a)$，令
+$s'_1,\ldots,s'_n\overset{\mathrm{i.i.d.}}\sim P_h^\star(\cdot\mid s,a)$，并置
+\[
+ Y_i=V_{h+1}^\star(s'_i)\in[0,H],\qquad
+ \mathbb E Y_i=(P_h^\star V_{h+1}^\star)(s,a).
+\]
+Hoeffding 不等式给出
+\[
+ \Pr\!\left(\left|\frac1n\sum_{i=1}^nY_i-\mathbb E Y_i\right|\ge\varepsilon\right)
+ \le2\exp\!\left(-\frac{2n\varepsilon^2}{H^2}\right).
+\]
+取
+$\varepsilon=H\sqrt{\log(4SAHK/\delta)/(2n)}$，右端不超过
+$\delta/(2SAHK)$；又因 $L\ge\log2$，有
+$\log(4SAHK/\delta)\le2L$，故
+$\varepsilon\le H\sqrt{L/n}$。再对 $h,s,a$ 和
+$n\in\{1,\ldots,K\}$ 作并合界，并像引理 6.2 那样把固定样本数换回随机访问计数，即得结论。\(\square\)
+
+\begin{annotationbox}[为什么固定价值方向能去掉 \(\sqrt S\)]{公式解读}
+$\ell_1$ 界要求同时恢复整个 $S$ 维转移向量，再与任意有界函数配对，因此付出维数代价。对预先固定的 $V_{h+1}^\star$，每个后继样本只产生一个区间长度至多 $H$ 的标量 $V_{h+1}^\star(s')$，直接对其经验均值浓缩即可。这里“固定”很关键：算法产生的 $\widehat V_{h+1}^k$ 依赖同一批数据，不能无条件套用固定函数界。
+\end{annotationbox}
+
+令 $\mathcal E_{\mathrm{model}}$ 为引理 6.2 和 6.3 事件的交，其概率至少为 $1-\delta$。
+
+\SourceAnchor{src-c06-lem0604}
+\begin{bookobject}{Lemma}{6.4}{引理 6.4（乐观性）}
+在 $\mathcal E_{\mathrm{model}}$ 上，UCBVI 对最优价值乐观：
+\[
+ \widehat V_h^k(s)\ge V_h^\star(s)
+ \quad\text{对所有 }h,k,s\text{ 成立}.
+\]
+\end{bookobject}
+
+\textbf{证明。}对 $h$ 作反向归纳。终端阶段
+$\widehat V_H^k\equiv0=V_H^\star$。假设
+$\widehat V_{h+1}^k\ge V_{h+1}^\star$，固定状态 $s$。
+若 $\widehat V_h^k(s)=H-h$，则由真实剩余回报上界
+$V_h^\star(s)\le H-h$，结论立即成立。
+
+否则截断不活跃，
+$\widehat V_h^k(s)=\max_a\widehat Q_h^k(s,a)<H-h$；此时每个动作处的奖金都未被上界截断，且
+$N_h^k(s,a)\ge1$。对任意动作 $a$，引理 6.3、归纳假设以及
+$N+1\le2N$ 依次给出
+\[
+\begin{aligned}
+ Q_h^\star(s,a)
+ &=r_h(s,a)+(P_h^\star V_{h+1}^\star)(s,a)\\
+ &\le r_h(s,a)+(\widehat P_h^kV_{h+1}^\star)(s,a)
+   +H\sqrt{\frac{L}{N_h^k(s,a)}}\\
+ &\le r_h(s,a)+(\widehat P_h^k\widehat V_{h+1}^k)(s,a)
+   +H\sqrt{\frac{L}{N_h^k(s,a)}}\\
+ &\le r_h(s,a)+(\widehat P_h^k\widehat V_{h+1}^k)(s,a)
+   +b_h^k(s,a)
+ =\widehat Q_h^k(s,a).
+\end{aligned}
+\]
+第二个不等式还使用 $\widehat P_h^k$ 是概率分布。对动作取最大值，得到
+$V_h^\star(s)\le\widehat V_h^k(s)$，完成归纳。\(\square\)
+
+\begin{annotationbox}[乐观性只需覆盖一条比较路径]{推导补充}
+证明并不要求 $\widehat Q_h^k(s,a)$ 对每个动作都是精确估计；只需保证最优动作的乐观备份足够高，随后最大化就让算法价值不低于最优价值。遗憾分析的另一侧再控制实际被选动作上的过度乐观。这个“对最优动作证明下界、对所选动作证明上界”的非对称结构贯穿 UCBVI 与 Lin-UCBVI。
+\end{annotationbox}
+
+\subsection{单回合误差分解}
+
+\SourceAnchor{src-c06-lem0605}
+\begin{bookobject}{Lemma}{6.5}{引理 6.5（单回合分解）}
+\end{bookobject}
+
+\textbf{证明。}固定回合 $k$，简记
+$\pi=\pi^k$、$\widehat V_h=\widehat V_h^k$、
+$\widehat P_h=\widehat P_h^k$、$b_h=b_h^k$，并令
+\(\Delta_h(s)=\widehat V_h(s)-V_h^{\pi}(s)\)，于是 $\Delta_H\equiv0$。
+由于 $\pi_h(s)$ 取 $\widehat Q_h$ 的最大动作，而外层截断只能减小其值，
+\[
+ \widehat V_h(s)\le r_h(s,\pi_h(s))+b_h(s,\pi_h(s))
+ +(\widehat P_h\widehat V_{h+1})(s,\pi_h(s)).
+\]
+另一方面，真实 Bellman 方程为
+\[
+ V_h^\pi(s)=r_h(s,\pi_h(s))+(P_h^\star V_{h+1}^\pi)(s,\pi_h(s)).
+\]
+两式相减，令 $a=\pi_h(s)$，得到
+\[
+ \Delta_h(s)
+ \le b_h(s,a)
+ +\bigl((\widehat P_h-P_h^\star)\widehat V_{h+1}\bigr)(s,a)
+ +\bigl(P_h^\star\Delta_{h+1}\bigr)(s,a).
+\]
+在真实 MDP 中按策略 $\pi$ 取轨迹期望，并从 $h=0$ 到 $H-1$ 使用塔式法则展开；末端项因
+$\Delta_H=0$ 消失，于是
+\[
+ \widehat V_0^k(s_0)-V_0^{\pi^k}(s_0)
+ \le \sum_{h=0}^{H-1}
+ \mathbb E_{(s,a)\sim d_h^{\pi^k}}
+\left[b_h^k(s,a)
+ +((\widehat P_h^k-P_h^\star)\widehat V_{h+1}^k)(s,a)\right].
+\]
+这正是所述单回合分解。\(\square\)
+
+\begin{annotationbox}[占用分布是 Bellman 误差的传播权重]{公式解读}
+递推中的 $P_h^\star\Delta_{h+1}^k$ 展开后，恰好产生执行 $\pi^k$ 时到达各状态动作对的概率。因此全局性能差不是所有局部误差的最大值之和，而是沿真实轨迹分布的加权和。这一结构会在第 8 章变成平均 Bellman 误差，也是从动态规划分析走向 Bellman 秩分析的桥梁。
+\end{annotationbox}
+
+为处理数据依赖的 $\widehat V_{h+1}^k$，基本证明写成
+\[
+ (\widehat P-P^\star)\widehat V
+ =(\widehat P-P^\star)V^\star
+ +(\widehat P-P^\star)(\widehat V-V^\star).
+\]
+第一项由固定方向浓缩控制，第二项先使用 $\ell_1$ 转移界和乐观差值的上界，因而产生较粗的状态因子。将这些误差吸收到同阶奖金后，单回合损失由访问次数的倒平方根和控制。
+
+\subsection{访问计数与总遗憾}
+
+\SourceAnchor{src-c06-lem0606}
+\begin{bookobject}{Lemma}{6.6}{引理 6.6（计数/势能界）}
+对任意实际轨迹，按每个 $(h,s,a)$ 的访问顺序分组，有
+\[
+ \sum_{k=1}^K\sum_{h=0}^{H-1}
+ \frac{1}{\sqrt{N_h^k(s_h^k,a_h^k)+1}}
+ \le 2H\sqrt{SAK}.
+\]
+这是多臂 UCB 中调和平方根求和的分阶段版本。
+\end{bookobject}
+
+\subsubsection*{【推导补充】引理 6.6 的完整证明}
+
+固定三元组 $(h,s,a)$，设它在全部 $K$ 回合中共被访问 $n_h(s,a)$ 次。每次访问前的计数依次是 $0,1,\ldots,n_h(s,a)-1$，所以
+\[
+ \sum_{j=0}^{n_h(s,a)-1}\frac1{\sqrt{j+1}}
+ \le2\sqrt{n_h(s,a)}.
+\]
+再对所有三元组求和并使用 Cauchy--Schwarz 不等式：
+\[
+\begin{aligned}
+ \sum_{k,h}\frac1{\sqrt{N_h^k(s_h^k,a_h^k)+1}}
+ &\le2\sum_{h,s,a}\sqrt{n_h(s,a)}\\
+ &\le2\sqrt{HSA\sum_{h,s,a}n_h(s,a)}.
+\end{aligned}
+\]
+每个回合在每个阶段恰访问一次，故
+\(\sum_{h,s,a}n_h(s,a)=HK\)。代入即得 $2H\sqrt{SAK}$。\(\square\)
+
+\begin{annotationbox}[为什么这里多出一个 \(H\)]{易错点}
+共有 $HSA$ 个阶段化状态动作桶，而总访问数为 $HK$；两者在 Cauchy--Schwarz 下相乘后开方，得到 $H\sqrt{SAK}$。若把非平稳有限时域 MDP 的不同阶段错误合并为同一个桶，就会少算一个阶段维度，也会把本来不同的转移核 $P_h^\star$ 混在一起。
+\end{annotationbox}
+
+\subsubsection*{定理 6.1 的证明}
+
+固定 $\delta\in(0,1)$，并令 $\mathcal E_{\mathrm{model}}$ 如上；其概率至少为
+$1-\delta$。在该事件上，由引理 6.4 的乐观性，
+\[
+ V_0^\star(s_0)-V_0^{\pi^k}(s_0)
+ \le \widehat V_0^k(s_0)-V_0^{\pi^k}(s_0).
+\]
+应用引理 6.5，并把模型误差项取绝对值。若
+$N=N_h^k(s_h,a_h)\ge1$，则引理 6.2 与
+$N+1\le2N$ 给出
+\[
+ \left|\bigl(\widehat P_h^k-P_h^\star\bigr)
+ \widehat V_{h+1}^k(s_h,a_h)\right|
+ \le2\sqrt2H\sqrt{\frac{SL}{N+1}}.
+\]
+若 $N=0$，左端至多 $H$；由于 $L\ge\log2$，同一上界仍成立。奖金本身满足
+\[
+ b_h^k(s_h,a_h)
+ \le2H\sqrt{\frac{L}{N+1}}
+ \le2H\sqrt{\frac{SL}{N+1}}.
+\]
+因此在 $\mathcal E_{\mathrm{model}}$ 上，
+\[
+ V_0^\star(s_0)-V_0^{\pi^k}(s_0)
+ \le(2+2\sqrt2)H\sqrt{SL}\,
+ \mathbb E\!\left[
+  \sum_{h=0}^{H-1}\frac1{\sqrt{N_h^k(s_h^k,a_h^k)+1}}
+ \right].
+\]
+对回合求和、取总期望，再应用引理 6.6，得到
+\[
+ \mathbb E\!\left[\mathbf1_{\mathcal E_{\mathrm{model}}}
+ \sum_{k=1}^K\bigl(V_0^\star(s_0)-V_0^{\pi^k}(s_0)\bigr)\right]
+ \le O\!\left(H^2S\sqrt{AK}\,L\right).
+\]
+在补事件上，每回合损失至多 $H$，故其贡献不超过
+$\Pr(\mathcal E_{\mathrm{model}}^c)KH\le\delta KH$。两部分相加即证定理 6.1。\(\square\)
+
+\begin{annotationbox}[在线遗憾怎样推出一个 PAC 策略]{前后联系}
+若从 $K$ 个回合策略中均匀随机选取一个 $\pi^J$，则
+\[
+ \mathbb E[V_0^\star-V_0^{\pi^J}]=R_K/K.
+\]
+因此次线性遗憾界可经在线到批量转换给出平均意义的近最优策略。不过，要输出可部署的单一策略并获得高概率 PAC 保证，通常还需独立评估或专门的停止规则；不能简单宣称最后一个 UCBVI 策略必然最好。
+\end{annotationbox}
+
+\subsection{Bernstein 奖金与精细遗憾界}
+
+Hoeffding 型奖金只使用价值范围 $H$。更精细的分析用 Bernstein/Freedman 浓缩控制数据依赖价值误差。
+
+\SourceAnchor{src-c06-thm0607}
+\begin{bookobject}{Theorem}{6.7}{定理 6.7（UCBVI 的精细遗憾界）}
+运行算法 6 并使用式 (6.1) 的奖金。存在绝对常数 $C>0$，使对任意 $\delta\in(0,1)$，令
+$L=\log(2S^2AHK/\delta)$，则
+\[
+ R_K\le C\left(
+ H^2\sqrt{SAK}\,L
+ +H^3S^2A\,L\log(1+K)
+ +\delta KH\right),
+\]
+其中 $L=\log(2S^2AHK/\delta)$。主项为
+\(\widetilde O(H^2\sqrt{SAK})\)，相较基本分析去掉了一个 $\sqrt S$。
+\end{bookobject}
+
+\subsubsection{逐点 Bernstein 界与自约束误差}
+
+\SourceAnchor{src-c06-lem0608}
+\begin{bookobject}{Lemma}{6.8}{引理 6.8（逐点经验 Bernstein 界）}
+以至少 $1-\delta$ 的概率，对所有 $h\in\{0,\ldots,H-1\}$、$(s,a)$、$s'$ 和回合 $k$ 同时有
+\[
+ \widehat P_h^k(s'\mid s,a)-P_h^\star(s'\mid s,a)
+ \le2\sqrt{\frac{P_h^\star(s'\mid s,a)L}{N_h^k(s,a)+1}}
+ +\frac{4L}{N_h^k(s,a)+1}.
+\]
+\end{bookobject}
+
+\textbf{证明。}固定 $(h,s,a,s')$，记 $p=P_h^\star(s'\mid s,a)$，并定义
+\[
+ X_i=\mathbf1\{(s_h^i,a_h^i,s_{h+1}^i)=(s,a,s')\}
+ -p\,\mathbf1\{(s_h^i,a_h^i)=(s,a)\}.
+\]
+则 $(X_i)$ 是 $|X_i|\le1$ 的鞅差序列，且
+\[
+ \sum_{i<k}X_i=N_h^k(s,a,s')-pN_h^k(s,a),qquad
+ \sum_{i<k}\mathbb E[X_i^2\mid\mathcal H_{<i}]
+ =p(1-p)N_h^k(s,a)\le pN_h^k(s,a).
+\]
+Freedman 不等式及其标准反演说明，以至少 $1-\delta'$ 的概率，对所有 $k$ 同时有
+\[
+ N_h^k(s,a,s')-pN_h^k(s,a)
+ \le\sqrt{2pN_h^k(s,a)\log(1/\delta')}
+ +\frac23\log(1/\delta').
+\]
+除以 $N_h^k(s,a)\vee1$，使用
+$N_h^k(s,a)\vee1\ge(N_h^k(s,a)+1)/2$，放宽常数，并取
+$\delta'=\delta/(S^2AHK)$ 后对所有索引联合，即得结论。\(\square\)
+
+\SourceAnchor{src-c06-lem0609}
+\begin{bookobject}{Lemma}{6.9}{引理 6.9（自约束转移误差）}
+在引理 6.8 的事件上，对所有 $h,k,s,a$ 和 $f:\mathcal S\to[0,H]$，
+\[
+ ((\widehat P_h^k-P_h^\star)f)(s,a)
+ \le\frac{(P_h^\star f)(s,a)}H+c_h^k(s,a),
+ \qquad
+ c_h^k(s,a)=\frac{cH^2SL}{N_h^k(s,a)+1},
+\]
+其中 $c>0$ 是绝对常数。
+\end{bookobject}
+
+\textbf{证明。}固定 $(h,k,s,a)$，简写 $\widehat P,P,N$。由引理 6.8 和 $f\ge0$，
+\[
+ (\widehat P-P)^\top f\le T_1+T_2,
+\]
+其中
+\[
+ T_1=2\sqrt{\frac L{N+1}}\sum_{s'}f(s')\sqrt{P(s')},qquad
+ T_2=\frac{4L}{N+1}\sum_{s'}f(s').
+\]
+由 $0\le f\le H$，$T_2\le4HSL/(N+1)$。Cauchy--Schwarz 给出
+\[
+ T_1\le2\sqrt{\frac{SL}{N+1}\,Pf^2}
+ \le2\sqrt{\frac{HSL}{N+1}\,Pf}.
+\]
+应用 $\sqrt{uv}\le(u+v)/2$，取 $u=(Pf)/H$、$v=4H^2SL/(N+1)$，得到
+$T_1\le(Pf)/H+2H^2SL/(N+1)$。合并 $T_1,T_2$ 并吸收常数即得。\(\square\)
+
+\subsubsection{乐观差值递推}
+
+定义
+$\Delta_h^k(s)=\widehat V_h^k(s)-V_h^\star(s)\ge0$。
+
+\SourceAnchor{src-c06-lem0610}
+\begin{bookobject}{Lemma}{6.10}{引理 6.10（差值递推）}
+假设 $\mathcal E_{\mathrm{model}}$ 以及引理 6.9 的事件成立。令 $a=\pi_h^k(s)$，则
+\[
+ \Delta_h^k(s)
+ \le2b_h^k(s,a)+c_h^k(s,a)
+ +\left(1+\frac1H\right)
+ \mathbb E_{s'\sim P_h^\star(\cdot\mid s,a)}[\Delta_{h+1}^k(s')].
+\]
+进而
+\[
+ \Delta_h^k(s)
+ \le e\,\mathbb E\!\left[
+ \sum_{\tau=h}^{H-1}\bigl(2b_\tau^k(s_\tau,a_\tau)+c_\tau^k(s_\tau,a_\tau)\bigr)
+ \biggm|s_h=s,\pi^k\right].
+\]
+\end{bookobject}
+
+\textbf{证明。}由
+$\widehat V_h^k(s)\le\widehat Q_h^k(s,a)$ 和
+$V_h^\star(s)\ge Q_h^\star(s,a)$，
+\[
+ \Delta_h^k(s)
+ \le b_h^k(s,a)+((\widehat P_h^k-P_h^\star)V_{h+1}^\star)(s,a)
+ +(\widehat P_h^k\Delta_{h+1}^k)(s,a).
+\]
+中间项由引理 6.3 和奖金定义吸收到另一份 $b_h^k$。再写
+\[
+ \widehat P_h^k\Delta_{h+1}^k
+ =P_h^\star\Delta_{h+1}^k
+ +(\widehat P_h^k-P_h^\star)\Delta_{h+1}^k
+\]
+并对最后一项应用引理 6.9，即得一步递推。展开递推并使用
+$(1+1/H)^m\le e$，得到第二个结论。\(\square\)
+
+\SourceAnchor{src-c06-lem0611}
+\begin{bookobject}{Lemma}{6.11}{引理 6.11（精细单回合界）}
+在上述事件上，对每个回合 $k$，
+\[
+ V_0^\star(s_0)-V_0^{\pi^k}(s_0)
+ \le e\sum_{h=0}^{H-1}
+ \mathbb E_{(s,a)\sim d_h^{\pi^k}}
+ [2b_h^k(s,a)+c_h^k(s,a)].
+\]
+\end{bookobject}
+
+\textbf{证明。}由乐观性和引理 6.5，
+\[
+ V_0^\star-V_0^{\pi^k}
+ \le\sum_h\mathbb E_{d_h^{\pi^k}}
+ [b_h^k+(\widehat P_h^k-P_h^\star)\widehat V_{h+1}^k].
+\]
+把 $\widehat V_{h+1}^k=V_{h+1}^\star+\Delta_{h+1}^k$ 代入；第一项由引理 6.3 再贡献一份奖金，第二项由引理 6.9 控制为
+$P_h^\star\Delta_{h+1}^k/H+c_h^k$。塔式法则将
+$\mathbb E_{d_h^{\pi^k}}P_h^\star\Delta_{h+1}^k$ 化为下一阶段差值期望，再代入引理 6.10 的展开式并交换求和。所得几何级数至多为 $e-1$，与直接项合并即得。\(\square\)
+
+\textbf{定理 6.7 的证明。}令 $\mathcal E$ 为
+$\mathcal E_{\mathrm{model}}$ 与引理 6.8 事件之交，并分别以失败概率 $\delta/2$ 调用，则
+$\Pr(\mathcal E)\ge1-\delta$。在 $\mathcal E$ 上应用引理 6.11。奖金项由引理 6.6 满足
+\[
+ \sum_{k,h}2b_h^k(s_h^k,a_h^k)
+ \le4H\sqrt L\sum_{k,h}\frac1{\sqrt{N_h^k(s_h^k,a_h^k)+1}}
+ \le8H^2\sqrt{SAK}\,L,
+\]
+其中最后一步放宽了对数因子。对 $c$ 项，按每个 $(h,s,a)$ 的访问序列求和并使用
+$\sum_{i=1}^n i^{-1}\le\log(1+n)$，
+\[
+ \sum_{k,h}c_h^k(s_h^k,a_h^k)
+ \le cH^2SL\sum_{h,s,a}\sum_{i=1}^{N_h^K(s,a)}\frac1i
+ \le cH^3S^2A L\log(1+K).
+\]
+失败事件上的每回合损失至多 $H$，贡献 $\delta KH$。合并三项即得定理。\(\square\)
+
+\begin{explanationbox}[精细分析如何摆脱粗糙的 \(\ell_1\times\ell_\infty\)]
+粗分析把转移误差的每个坐标绝对值相加，再乘价值最大幅度，忽略了后继价值在转移分布下的方差。Bernstein 奖金直接控制随机变量 $V_{h+1}(s')$ 的条件方差；这些方差沿轨迹可通过总方差型关系累计，而不是每层都按 $H^2$ 最坏计价。剩余的数据依赖价值误差再由乐观差值自身控制，形成一个可解的自约束不等式。改进来自统计量与 Bellman 结构匹配，而非单纯更换常数。
+\end{explanationbox}
+
+\begin{annotationbox}[Freedman 不等式在这里控制什么]{公式解读}
+实际轨迹访问与其条件期望之间形成鞅差序列。Freedman 不等式用可预测二次变差而非仅用绝对范围控制累计偏差，因而能把“占用分布下的期望奖金”与“轨迹上实际累计奖金”连接起来。它和 Bernstein 界都利用方差，但对象不同：一个控制固定状态动作的转移估计，另一个控制跨回合、跨阶段的自适应轨迹和。
+\end{annotationbox}
+
+\begin{referencebox}[UCBVI、Q-learning 与基于模型乐观法]
+UCBVI 显式估计转移并做乐观规划；带 UCB 奖金的 Q-learning 则直接对动作价值作时序差分更新，避免每回合完整规划。二者都利用 Bellman 目标中的不确定性驱动探索，但误差耦合方式不同。E$^3$、R-max 和 UCRL 一类方法则以“未知状态动作乐观”或乐观模型集合实现相同原则。后续线性 MDP 将把表格计数替换为特征协方差矩阵。
+\end{referencebox}
+
+\subsection{文献说明与进一步阅读}
+
+本章的 UCBVI 与证明路线主要依据 Azar 等（2017），并可与 Dann 等（2017）的处理比较。早期 PAC 意义下的有限 MDP 探索算法包括 E$^3$（Kearns 与 Singh，2002）和 R-max（Brafman 与 Tennenholtz，2002）；Kakade（2003）给出了更系统的讨论。持续型平均奖励 MDP 的重要遗憾算法 UCRL2 由 Jaksch 等（2010）提出。
+
+在有限时域回合式问题中，Azar 等（2017）给出接近极小极大的 UCBVI 型结果，Dann 等（2017）则用 Uniform-PAC 保证统一连接 PAC 与遗憾分析。模型无关方向上，Kearns 与 Singh（1998）较早研究了生成模型下的 Q-learning；Strehl 等（2006）给出具有 PAC 样本效率的模型无关探索算法；Jin 等（2018）证明带 UCB 探索的 Q-learning 在 $T=KH$ 时达到
+$\widetilde O(\sqrt{H^3SAT})$ 型遗憾。另一条路线是后验采样：Osband 等（2013）研究 PSRL，Osband 与 Van Roy（2017）进一步分析有限时域后验采样并与乐观法比较。表格型遗憾下界见 Azar 等（2017）、Osband 与 Van Roy（2016）以及 Dann 与 Brunskill（2015）。
+
+
+\SourceAnchor{src-c07-chapter}
+\section{线性参数化 MDP}
+
+表格型 UCBVI 为每个 $(h,s,a)$ 单独维护计数，复杂度因而直接依赖 $S$。当状态空间很大时，希望通过已知低维特征在不同状态动作之间共享转移信息。本章研究一种线性转移模型，并展示第 5 章的线性置信集合怎样嵌入第 6 章的乐观动态规划。
+
+\subsection{线性转移假设}
+
+\SourceAnchor{src-c07-assump0701}
+\begin{bookobject}{Assumption}{7.1}{假设 7.1（线性转移模型）}
+设已知特征映射
+\[
+ \phi:\mathcal S\times\mathcal A\to\mathbb R^d,
+ \qquad \|\phi(s,a)\|_2\le1.
+\]
+对每个阶段 $h$，假设存在未知矩阵
+\(\mu_h^\star\in\mathbb R^{|\mathcal S|\times d}\)，使
+\[
+ P_h^\star(\cdot\mid s,a)=\mu_h^\star\phi(s,a)
+\]
+是合法概率分布，并且对任意有界函数 $f:\mathcal S\to\mathbb R$，
+\[
+ \| (\mu_h^\star)^\top f\|_2
+ \le\sqrt d\,\|f\|_\infty.
+\]
+表格模型是其特例：令 $\phi(s,a)$ 为状态动作对的 one-hot 向量，此时 $d=SA$。
+
+
+对任意 $\|f\|_\infty\le H$，定义
+\end{bookobject}
+
+\begin{annotationbox}[矩阵等式包含概率约束]{易错点}
+并非任意矩阵 $\mu_h^\star$ 与特征 $\phi$ 都定义转移核；对每个 $(s,a)$，向量 $\mu_h^\star\phi(s,a)$ 必须非负且元素和为一。算法可以通过价值预测而不显式恢复一个处处合法的概率模型，但理论假设仍要求真实环境满足这些约束。把它当成普通的无约束多输出线性回归会忽略模型语义。
+\end{annotationbox}
+
+\SourceAnchor{src-c07-lem0702}
+\begin{bookobject}{Lemma}{7.2}{引理 7.2（$P_h^\star f$ 的线性化）}
+固定阶段 $h$ 和函数 $f:\mathcal S\to\mathbb R$，定义
+\[
+ w_{h,f}^\star=(\mu_h^\star)^\top f.
+\]
+则
+\[
+ (P_h^\star f)(s,a)
+ =\phi(s,a)^\top w_{h,f}^\star,
+ \qquad
+ \|w_{h,f}^\star\|_2\le H\sqrt d.
+\]
+\end{bookobject}
+
+\textbf{证明。}由假设 7.1，
+\[
+ (P_h^\star f)(s,a)
+ =\sum_{s'}f(s')P_h^\star(s'\mid s,a)
+ =f^\top\mu_h^\star\phi(s,a)
+ =\phi(s,a)^\top(\mu_h^\star)^\top f.
+\]
+范数界由假设中的归一化条件直接得到：
+$\|w_{h,f}^\star\|_2\le\sqrt d\|f\|_\infty\le H\sqrt d$。\(\square\)
+
+\begin{explanationbox}[线性转移为何比“最优 Q 函数线性”更强]
+这里对任意有界后继函数 $f$，其一步条件期望 $P_h^\star f$ 都落在线性特征张成的函数类中。算法递推时使用的是随机、随数据变化的 $\widehat V_{h+1}^k$，上述闭包性质仍然适用。相比之下，只假设 $Q_h^\star$ 可由特征表示，仅保证一个特定目标可实现，不能保证 bootstrap 产生的中间价值函数仍能被同一回归结构正确预测。这正是“表示最优解”和“Bellman 运算下完备”之间的区别。
+\end{explanationbox}
+
+\begin{annotationbox}[从转移矩阵到价值回归参数]{公式解读}
+展开可得
+\[
+ (P_h^\star f)(s,a)
+ =\sum_{s'}[\mu_h^\star\phi(s,a)](s')f(s')
+ =\phi(s,a)^\top(\mu_h^\star)^\top f.
+\]
+因此不必估计拥有 $|\mathcal S|d$ 个元素的 $\mu_h^\star$；对当前所需的 $f$，只需估计 $d$ 维向量 $w_{h,f}^\star$。这是大状态空间中仍可学习的关键，但不同 $f$ 对应不同回归目标。
+\end{annotationbox}
+
+\subsection{Lin-UCBVI 算法}
+
+\SourceAnchor{src-c07-alg07}
+\begin{bookobject}{Algorithm}{7}{算法 7：Lin-UCBVI（带 UCB 奖金的最小二乘价值迭代）}
+\textbf{输入：}时域 $H$、回合数 $K$、正则化参数 $\lambda>0$、奖金尺度 $\beta>0$。
+\begin{enumerate}
+\item 对所有 $h\in\{0,\ldots,H-1\}$ 初始化 $\Lambda_h^0\leftarrow\lambda I$。
+\item 对 $k=0,1,\ldots,K-1$：令 $\widehat V_H^k\equiv0$；对
+$h=H-1,H-2,\ldots,0$，计算
+\[
+ \widehat w_{h,\widehat V_{h+1}^k}^k
+ =(\Lambda_h^k)^{-1}\sum_{i<k}\phi(s_h^i,a_h^i)\widehat V_{h+1}^k(s_{h+1}^i),
+\]
+定义 $\widehat P_h^k\widehat V_{h+1}^k$，再按式 (7.1)–(7.2) 计算
+$\widehat Q_h^k,\widehat V_h^k,\pi_h^k$。
+\item 执行 $\pi^k$ 一回合；对每个阶段更新
+\[
+ \Lambda_h^{k+1}\leftarrow\Lambda_h^k+\phi(s_h^k,a_h^k)\phi(s_h^k,a_h^k)^\top.
+\]
+\end{enumerate}
+\end{bookobject}
+
+
+第 $k$ 回合开始时，对每个阶段构造
+\[
+ \Lambda_h^k=\lambda I+
+ \sum_{i<k}\phi(s_h^i,a_h^i)\phi(s_h^i,a_h^i)^\top.
+\]
+给定后继价值函数 $f$，岭回归估计为
+\[
+ \widehat w_{h,f}^k
+ =(\Lambda_h^k)^{-1}
+ \sum_{i<k}\phi(s_h^i,a_h^i)f(s_{h+1}^i),
+ \qquad
+ (\widehat P_h^k f)(s,a)
+ =\phi(s,a)^\top\widehat w_{h,f}^k.
+\]
+令
+\[
+ b_h^k(s,a)=\beta\|\phi(s,a)\|_{(\Lambda_h^k)^{-1}}.
+\]
+算法由 $h=H-1$ 向 $0$ 递推：
+\[
+ \widehat Q_h^k(s,a)=
+ \operatorname{clip}_{[0,H-h]}\left(
+ r_h(s,a)+(\widehat P_h^k\widehat V_{h+1}^k)(s,a)
+ +b_h^k(s,a)\right),
+\tag{7.1}
+\]
+\[
+ \widehat V_h^k(s)=\max_a\widehat Q_h^k(s,a),
+ \qquad
+ \pi_h^k(s)\in\arg\max_a\widehat Q_h^k(s,a).
+\tag{7.2}
+\]
+
+\begin{annotationbox}[每次回归的标签为何会随回合改变]{实现说明}
+原始数据只存储 $(\phi(s_h^i,a_h^i),s_{h+1}^i)$，但标签是当前回合重新计算的 $\widehat V_{h+1}^k(s_{h+1}^i)$。因此设计矩阵 $\Lambda_h^k$ 可递增更新，右端向量却必须针对新的后继价值重新汇总；它不同于固定标签的在线线性回归。若状态有限，可先估计特征到后继状态的充分统计量，再与当前价值向量相乘。
+\end{annotationbox}
+
+\begin{annotationbox}[Lin-UCBVI 是两条证明链的拼接]{前后联系}
+第 5 章提供方向置信宽度 $\|\phi\|_{\Lambda^{-1}}$ 和椭圆势能求和；第 6 章提供反向乐观归纳与占用分布下的单回合 Bellman 分解。Lin-UCBVI 把前者作为后者的奖金。真正新增的难点是回归目标 $\widehat V_{h+1}^k$ 依赖历史数据，因此必须建立对整个可能价值函数集合统一有效的模型置信界。
+\end{annotationbox}
+
+\subsection{统一模型置信与乐观性}
+
+\SourceAnchor{src-c07-thm0703}
+\begin{bookobject}{Theorem}{7.3}{定理 7.3（Lin-UCBVI 的遗憾）}
+假设 7.1 成立且奖励位于 $[0,1]$。取 $\lambda\ge1$，并令
+$b_h^k(s,a)=\beta\|\phi(s,a)\|_{(\Lambda_h^k)^{-1}}$。若 $\beta$ 使下面命题 7.4 的一致置信事件以至少
+$1-\delta$ 的概率成立，则存在绝对常数 $c>0$，使
+\[
+ R_K\le c\beta H\sqrt{Kd\log(1+K/\lambda)}+\delta KH.
+\]
+附录中的阶段化一致界允许取 $\beta=\widetilde O(Hd)$，从而
+$R_K=\widetilde O(H^2d^{3/2}\sqrt K)$。
+\end{bookobject}
+
+\SourceAnchor{src-c07-prop0704}
+\begin{bookobject}{Proposition}{7.4}{命题 7.4（一致模型置信）}
+取适当的
+\(\beta=\widetilde O(Hd)\)。以至少 $1-\delta$ 的概率，对所有回合、阶段和状态动作对，
+\[
+ \left|
+ ((\widehat P_h^k-P_h^\star)\widehat V_{h+1}^k)(s,a)
+ \right|
+ \le \beta\|\phi(s,a)\|_{(\Lambda_h^k)^{-1}}.
+\]
+这里的界必须覆盖由算法可能产生的所有 $\widehat V_{h+1}^k$，通常通过函数类覆盖数、离散化与联合界完成。
+\end{bookobject}
+
+\textbf{证明。}固定阶段 $h$。考虑包含算法全部乐观价值迭代量的函数类：已知奖励作为固定偏移；最大化与截断保持 $\ell_\infty$ 覆盖；并且
+\[
+ \|\widehat w_{h,\widehat V_{h+1}^k}^k\|_2
+ \le\lambda^{-1}\sum_{i<k}\|\phi(s_h^i,a_h^i)\|_2
+ \|\widehat V_{h+1}^k\|_\infty
+ \le HK/\lambda.
+\]
+假设 7.1 和引理 7.2 给出真实回归参数
+$w_f^\star=(\mu_h^\star)^\top f$ 满足
+$\|w_f^\star\|_2\le H\sqrt d$。对这一完整价值函数类应用一致自归一化线性回归界，并以失败概率 $\delta/H$ 调用；最后对阶段 $h$ 联合，即得到对所有随机目标
+$f=\widehat V_{h+1}^k$ 同时成立的结论。\(\square\)
+
+\begin{annotationbox}[为什么不能“条件于当前价值函数”后直接浓缩]{易错点}
+$\widehat V_{h+1}^k$ 与构造 $\widehat P_h^k$ 的后继样本共享数据；条件于它会改变这些样本的分布，固定目标的自归一化定理不再直接适用。可行的处理是先证明一个对候选价值类同时成立的事件，算法随后无论选出哪个数据依赖函数都被覆盖。样本分割也可恢复独立性，但会浪费数据并改变算法。
+\end{annotationbox}
+
+\SourceAnchor{src-c07-lem0705}
+\begin{bookobject}{Lemma}{7.5}{引理 7.5（乐观性）}
+在命题 7.4 的事件上，对每个回合 $k$、阶段 $h$ 和状态 $s$，
+\[
+ \widehat V_h^k(s)\ge V_h^\star(s).
+\]
+\end{bookobject}
+
+\textbf{证明。}固定回合 $k$，对 $h$ 作反向归纳。$h=H$ 时，
+$\widehat V_H^k\equiv0=V_H^\star$。假设
+$\widehat V_{h+1}^k\ge V_{h+1}^\star$ 逐点成立。固定 $(s,a)$，由于
+$P_h^\star(\cdot\mid s,a)$ 是概率分布，
+\[
+ (P_h^\star V_{h+1}^\star)(s,a)
+ \le(P_h^\star\widehat V_{h+1}^k)(s,a).
+\]
+命题 7.4 应用于 $f=\widehat V_{h+1}^k$ 给出
+\[
+ (P_h^\star\widehat V_{h+1}^k)(s,a)
+ \le(\widehat P_h^k\widehat V_{h+1}^k)(s,a)+b_h^k(s,a).
+\]
+所以
+\[
+ Q_h^\star(s,a)
+ \le r_h(s,a)+b_h^k(s,a)
+ +(\widehat P_h^k\widehat V_{h+1}^k)(s,a).
+\]
+因为 $Q_h^\star(s,a)\in[0,H-h]$，把右端截断到该区间仍保持不等式，故
+$Q_h^\star(s,a)\le\widehat Q_h^k(s,a)$。对动作取最大值得到
+$V_h^\star(s)\le\widehat V_h^k(s)$。\(\square\)
+
+\SourceAnchor{src-c07-lem0706}
+\begin{bookobject}{Lemma}{7.6}{引理 7.6（单回合奖金界）}
+在命题 7.4 的事件上，对每个回合 $k$，
+\[
+ V_0^\star(s_0)-V_0^{\pi^k}(s_0)
+ \le2\sum_{h=0}^{H-1}
+ \mathbb E_{(s,a)\sim d_h^{\pi^k}}
+ [b_h^k(s,a)].
+\]
+\end{bookobject}
+
+\textbf{证明。}固定回合 $k$，简记 $\pi=\pi^k$、
+$\widehat V_h=\widehat V_h^k$、$\widehat P_h=\widehat P_h^k$、
+$b_h=b_h^k$。由引理 7.5，
+$V^\star-V^\pi\le\widehat V_0(s_0)-V^\pi$。令
+$\Delta_h(s)=\widehat V_h(s)-V_h^\pi(s)$，于是 $\Delta_H\equiv0$。
+
+置信事件说明
+$(\widehat P_h\widehat V_{h+1})(s,a)
+\ge(P_h^\star\widehat V_{h+1})(s,a)-b_h(s,a)\ge-b_h(s,a)$，
+故截断前的表达式不小于 $r_h(s,a)\ge0$；截断只能减小它。因此对
+$a=\pi_h(s)$，
+\[
+ \widehat V_h(s)=\widehat Q_h(s,a)
+ \le r_h(s,a)+b_h(s,a)
+ +(\widehat P_h\widehat V_{h+1})(s,a).
+\]
+另一方面，
+\[
+ V_h^\pi(s)=r_h(s,a)+(P_h^\star V_{h+1}^\pi)(s,a).
+\]
+相减并代入 $\widehat V_{h+1}=V_{h+1}^\pi+\Delta_{h+1}$，得到
+\[
+ \Delta_h(s)
+ \le b_h(s,a)+((\widehat P_h-P_h^\star)\widehat V_{h+1})(s,a)
+ +(P_h^\star\Delta_{h+1})(s,a).
+\]
+沿真实 MDP 中策略 $\pi$ 的轨迹取期望，并从 $h=0$ 展开到 $H-1$：
+\[
+ \widehat V_0(s_0)-V^\pi
+ \le\sum_{h=0}^{H-1}\mathbb E_{d_h^\pi}
+ \left[b_h(s_h,a_h)
+ +((\widehat P_h-P_h^\star)\widehat V_{h+1})(s_h,a_h)\right].
+\]
+命题 7.4 将括号中的模型误差上界为 $b_h$，结论随即成立。\(\square\)
+
+因置信半径已经直接覆盖数据依赖价值方向，不再需要表格型基本证明中的
+\(\ell_1\times\ell_\infty\) 余项。
+
+\begin{annotationbox}[单回合界中的常数 \(2\) 从何而来]{推导补充}
+沿所选动作比较乐观 Bellman 备份与真实 Bellman 备份时，一份奖金由算法显式加入，另一份用于覆盖经验预测与真实预测的偏差：
+\[
+ b_h^k+((\widehat P_h^k-P_h^\star)\widehat V_{h+1}^k)
+ \le2b_h^k.
+\]
+其余下一阶段价值差在真实转移下递推，并展开为占用分布。若置信集合是双边的，上式成立；只有单边界时必须检查误差符号是否与乐观备份一致。
+\end{annotationbox}
+
+\subsection{定理 7.3 的证明}
+
+令 $\mathcal E$ 表示命题 7.4 的事件。在 $\mathcal E$ 上，引理 7.6 对每个回合给出
+\[
+ V^\star-V^{\pi^k}
+ \le2\sum_{h=0}^{H-1}
+ \mathbb E\!\left[b_h^k(s_h^k,a_h^k)\mid\mathcal H_{<k}\right].
+\]
+利用 $\mathbf1\{\mathcal E\}\le1$ 与塔式法则，将其对 $k$ 求和后得到
+\[
+ \mathbb E\!\left[\mathbf1\{\mathcal E\}
+ \sum_{k=0}^{K-1}(V^\star-V^{\pi^k})\right]
+ \le2\beta\sum_{h=0}^{H-1}
+ \mathbb E\!\left[\sum_{k=0}^{K-1}
+ \|\phi(s_h^k,a_h^k)\|_{(\Lambda_h^k)^{-1}}\right].
+\]
+对每个固定阶段应用椭圆势能引理：
+\[
+ \sum_{k=1}^K
+ \min\left\{
+ \|\phi(s_h^k,a_h^k)\|_{(\Lambda_h^k)^{-1}}^2,1
+ \right\}
+ \le2d\log(1+K/\lambda).
+\]
+由于 $\lambda\ge1$ 且 $\|\phi\|_2\le1$，每个杠杆分数不超过一。先对 $k$ 使用 Cauchy--Schwarz，再对 $h$ 求和，得到
+\[
+ \mathbb E\!\left[\mathbf1\{\mathcal E\}
+ \sum_{k=0}^{K-1}(V^\star-V^{\pi^k})\right]
+ \le c\beta H\sqrt{Kd\log(1+K/\lambda)}.
+\]
+在 $\mathcal E^c$ 上，每回合损失至多 $H$，故其贡献不超过
+$\Pr(\mathcal E^c)KH\le\delta KH$。合并两部分即证定理 7.3。\(\square\)
+
+\begin{annotationbox}[维度 \(d^{3/2}\) 的来源]{公式解读}
+椭圆势能累计产生 $\sqrt d$，而统一线性置信参数的尺度为 $\beta=\widetilde O(Hd)$，两者相乘得到 $d^{3/2}$。因此把表格 one-hot 特征 $d=SA$ 直接代入并不会恢复最优表格界；线性 MDP 定理利用的是低维共享结构，并未声称在无结构表格特例上达到最尖锐结果。不同文献通过更精细的方差分析和算法设计可改善某些维度或时域因子。
+\end{annotationbox}
+
+\subsubsection*{【推导补充】从单回合奖金到椭圆势能总界}
+
+忽略截断与对数常数，记
+\(z_{h,k}=\min\{\|\phi_h^k\|_{(\Lambda_h^k)^{-1}},1\}\)。则
+\[
+ \sum_{k=1}^K\sum_{h=0}^{H-1}b_h^k(s_h^k,a_h^k)
+ \le\beta\sum_h\sum_k z_{h,k}.
+\]
+对每个 $h$，
+\[
+ \sum_{k=1}^Kz_{h,k}
+ \le\sqrt{K\sum_{k=1}^Kz_{h,k}^2}
+ \le\sqrt{2Kd\log(1+K/\lambda)}.
+\]
+对 $H$ 个阶段求和即得
+\[
+ \sum_{k,h}b_h^k(s_h^k,a_h^k)
+ \le\beta H\sqrt{2Kd\log(1+K/\lambda)}.
+ \qquad\square
+\]
+
+\begin{explanationbox}[线性泛化究竟泛化了什么]
+一个新状态动作对是否能被准确预测，不取决于它是否曾被原样访问，而取决于其特征方向是否已被历史设计矩阵覆盖。若新特征位于已观测方向的张成空间且杠杆分数较小，置信半径便小；若它包含新的方向，即使欧氏距离看起来接近已有点，奖金仍可能很大。因此有效泛化由特征几何决定，而非状态名称或表面相似度决定。
+\end{explanationbox}
+
+\begin{annotationbox}[模型线性与价值线性的边界条件]{易错点}
+线性转移推出对任意 $f$ 的 $P_h^\star f$ 线性，但 $V_h^\pi(s)=Q_h^\pi(s,\pi_h(s))$ 对状态未必是给定特征的线性函数；最大化动作也一般不保持简单线性参数化。算法需要的是每一步条件期望对 $(s,a)$ 线性，而不是宣称整条价值函数在状态变量上处处线性。混淆这两点会错误限制策略类或误写 Bellman 备份。
+\end{annotationbox}
+
+\begin{referencebox}[与 Bellman 完备性和 Bellman 秩的关系]
+线性转移对所有有界 $f$ 提供闭包，是一种很强的 Bellman 完备结构。第 8 章的 Bellman 秩只要求平均 Bellman 误差矩阵存在低维因子分解，允许单点 Bellman 备份并不落在某个线性函数类中。因此低 Bellman 秩覆盖更多模型，但相应算法通常要在假设类上做全局搜索和消除，计算上可能远不如 Lin-UCBVI 直接。
+\end{referencebox}
+
+\begin{referencebox}[与 TD 和 Q-learning 的联系]
+岭回归标签 $\widehat V_{h+1}^k(s_{h+1})$ 是一个 bootstrap 目标，与 TD/Q-learning 用下一状态估计构造目标的思想一致。区别在于 Lin-UCBVI 每回合用全部历史数据求解阶段化最小二乘，并显式加入统计置信奖金；经典在线 TD 更侧重随机逼近，若无额外探索机制与完备性条件，不能自动继承本章的遗憾保证。
+\end{referencebox}
+
+\subsection{文献说明与进一步阅读}
+
+MDP 中存在多种可使学习在统计和计算上高效的线性结构。Jiang 等（2017）提出的 Bellman 秩提供了组织这些模型的视角；Sun 等（2019）的 witness rank 是相关复杂度，下一章将回到这些概念。本章使用的
+$P_h(\cdot\mid s,a)=\mu_h^\star\phi(s,a)$ 线性转移模型由 Jin 等（2020）提出并分析，建立在 Yang 与 Wang（2019）的线性参数 MDP 算法工作之上。虽然未知参数的环境维数为 $S\times d$，遗憾仍可只多项式依赖 $d,H$，因为算法不恢复完整转移，只估计规划需要的 $P_h^\star f$。
+
+另一类模型用已知的 $\phi(s,a,s')$ 直接线性参数化转移概率，相关工作包括 Modi 等（2020）、Jia 等（2020）、Ayoub 等（2020）和 Zhou 等（2020）。这类模型通常只有 $O(d)$ 个自由转移参数，而本章模型有 $Sd$ 个；两种观点并不能仅凭环境参数数目直接比较。只估计 Bellman 相关预测而非完整模型的实现方式也见 Lykouris 等（2019）的对抗污染研究。超出有限维特征时，可用信息增益量替代维数 $d$；Agarwal 等（2020）给出了 RKHS 方向的一个例子。
+
+\SourceAnchor{src-c08-chapter}
+\section{有界 Bellman 秩下的泛化}
+
+前两章通过显式模型结构实现探索：表格型 MDP 用逐状态动作计数，线性 MDP 用特征协方差矩阵。本章采取更抽象的视角，不要求逐点恢复转移，也不要求 Bellman 备份落入某个已知线性类；只要求不同候选函数之间的平均 Bellman 误差具有低秩因子分解。该条件称为有界 Bellman 秩。
+
+\subsection{问题设定}
+
+考虑时域为 $H$、状态空间为 $\mathcal S$、动作空间为 $\mathcal A$ 且起始状态固定为 $s_0$ 的回合式有限时域 MDP。\footnote{推广到初始分布 $\mu$ 是直接的；固定 $s_0$ 只是为了简化符号。}奖励满足 $r_h(s,a)\in[0,1]$。对非平稳策略 $\pi=\{\pi_h\}_{h=0}^{H-1}$，定义
+\[
+ d_h^\pi(s,a)=\Pr(s_h=s,a_h=a\mid s_0,\pi,P^\star),
+ \qquad d_h^\pi(s)=\sum_{a\in\mathcal A}d_h^\pi(s,a).
+\]
+PAC-RL 的目标是：给定 $\epsilon,\delta\in(0,1)$，仅通过轨迹交互输出策略 $\widehat\pi$，使
+\[
+ V_0^\star(s_0)-V_0^{\widehat\pi}(s_0)\le\epsilon
+ \quad\text{以至少 }1-\delta\text{ 的概率成立。}
+\]
+这是固定置信度保证，只要求返回一个好策略，而非像遗憾那样控制交互期间的累计次优性。与第 5 章相同，探索后承诺可把 PAC 保证转成典型的 $T^{2/3}$ 型次线性遗憾。
+
+\subsection{假设类、贪心策略与 Bellman 残差}
+
+设候选类
+\(\mathcal H=\mathcal H_0\times\cdots\times\mathcal H_{H-1}\)。每个
+\(f\in\mathcal H\) 诱导动作价值 $Q_{h,f}$、状态价值
+\[
+ V_{h,f}(s)=\max_{a\in\mathcal A}Q_{h,f}(s,a)
+\]
+以及贪心策略
+\[
+ \pi_{h,f}(s)\in\arg\max_aQ_{h,f}(s,a).
+\]
+假设存在 $f^\star\in\mathcal H$ 实现最优动作价值，即
+\(Q_{h,f^\star}=Q_h^\star\)。这称为可实现性。
+
+给定三元组 $(s,a,s')$ 和候选 $g$，定义阶段 $h$ 的单样本 Bellman 残差
+\[
+ \ell_h(s,a,s';g)
+ =Q_{h,g}(s,a)-r_h(s,a)-V_{h+1,g}(s'),
+\]
+其中 $V_{H,g}\equiv0$。
+
+\begin{annotationbox}[残差为零与最优性之间需要哪些量词]{易错点}
+单个样本上的 $\ell_h=0$ 既非必要也非通常可能，因为后继状态随机；Bellman 方程约束的是条件期望。即使某个候选只在自身策略访问到的分布上平均残差为零，也未必在未访问区域正确。算法需要通过多轮不同 roll-in 策略构造足够多的检验方向，才能把“经验上未被证伪”转化为接近最优。
+\end{annotationbox}
+
+\begin{explanationbox}[为什么研究平均 Bellman 误差而不是逐点误差]
+策略性能只沿其实际占用分布累积局部误差，因此没有必要在永远不会到达的状态上恢复正确模型或价值。平均 Bellman 误差直接把候选函数的预测偏差投影到某个 roll-in 策略产生的数据分布上；它既保留性能分析所需的信息，又允许复杂甚至无限状态空间中的结构性泛化。代价是误差依赖两个候选：一个决定到达哪里，另一个决定预测什么。
+\end{explanationbox}
+
+\subsection{两种平均 Bellman 误差}
+
+记 $d_h^{\pi_f}$ 为从 $s_0$ 执行 $\pi_f$ 到阶段 $h$ 的状态或状态动作占用分布。V 型平均 Bellman 误差定义为
+\[
+ \mathcal E_h^{\mathrm V}(f,g)
+ =\mathbb E_{\substack{s\sim d_h^{\pi_f},\,
+ a=\pi_{h,g}(s)\\s'\sim P_h^\star(\cdot\mid s,a)}}
+ [\ell_h(s,a,s';g)].
+\tag{8.1}
+\]
+Q 型平均 Bellman 误差定义为
+\[
+ \mathcal E_h^{\mathrm Q}(f,g)
+ =\mathbb E_{\substack{(s,a)\sim d_h^{\pi_f}\\
+ s'\sim P_h^\star(\cdot\mid s,a)}}
+ [\ell_h(s,a,s';g)].
+\tag{8.2}
+\]
+在 Q 型定义中，roll-in 策略同时产生状态与动作；在 V 型定义中，$f$ 只负责产生状态，检验动作改由 $g$ 的贪心动作决定。
+
+\begin{annotationbox}[两个自变量分别扮演什么角色]{公式解读}
+$f$ 是“探针分布”：它决定算法能到达哪些状态；$g$ 是“被检验假设”：它决定动作、价值预测和 Bellman 残差。将二者分开使算法可以用一个候选产生数据，同时淘汰许多与这些数据不一致的候选。这也解释了 Bellman 误差矩阵为何以 $(f,g)$ 为行列索引，而不是单个函数的一维统计量。
+\end{annotationbox}
+
+Q 型误差可通过完整执行 $\pi_f$ 的在策略样本直接估计。V 型误差的状态来自 $\pi_f$，动作却应等于 $\pi_{h,g}(s)$。为同时评估多个 $g$，可在阶段 $h$ 均匀选择动作，并使用重要性加权损失
+\[
+ A\,\mathbf1\{a=\pi_{h,g}(s)\}\ell_h(s,a,s';g).
+\tag{8.3}
+\]
+其条件期望恰等于 V 型误差，但取值范围与方差会多出动作数因子。
+
+\begin{annotationbox}[重要性权重为何带来 \(A\) 的统计代价]{推导补充}
+均匀动作满足 $\Pr(a=\pi_{h,g}(s)\mid s)=1/A$。乘以 $A$ 后估计无偏，但只有约 $1/A$ 的样本对固定 $g$ 产生非零贡献，非零值又放大 $A$ 倍。因此基于范围的统一浓缩界通常比 Q 型情形多一个 $A$ 因子。若使用非均匀探索分布，权重应改为其逆倾向概率，并要求所有候选动作都有正覆盖概率。
+\end{annotationbox}
+
+\subsection{Bellman 秩}
+
+\SourceAnchor{src-c08-def0801}
+\begin{bookobject}{Definition}{8.1}{定义 8.1（V-Bellman 秩）}
+若对每个阶段 $h$，存在映射
+\[
+ X_h:\mathcal H\to\mathbb R^d,
+ \qquad W_h:\mathcal H\to\mathbb R^d,
+\]
+使
+\[
+ \mathcal E_h(f,g)=\langle X_h(f),W_h(g)\rangle
+\]
+对所有 $f,g$ 成立，并且
+\[
+ \|X_h(f)\|_2\le B_X,
+ \qquad \|W_h(g)\|_2\le B_W,
+\]
+则称 $(M,\mathcal H)$ 的 V-Bellman 秩至多为 $d$。
+\end{bookobject}
+
+\SourceAnchor{src-c08-def0802}
+\begin{bookobject}{Definition}{8.2}{定义 8.2（Q-Bellman 秩）}
+若上述分解与范数条件对 $\mathcal E_h^{\mathrm Q}$ 成立，则称
+$(M,\mathcal H)$ 的 Q-Bellman 秩至多为 $d$。
+
+由可实现性，任意 $f,h$ 均有
+$\mathcal E_h^{\mathrm V}(f,f^\star)=\mathcal E_h^{\mathrm Q}(f,f^\star)=0$。
+因此可以把 $W_h(g)$ 替换为 $W_h(g)-W_h(f^\star)$，并把常数因子的变化吸收到 $B_W$，从而不失一般性地令 $W_h(f^\star)=0$。
+\end{bookobject}
+
+\begin{explanationbox}[低秩条件提供的不是显式特征，而是可证伪维度]
+算法不一定知道 $X_h$ 与 $W_h$，甚至不需要显式计算它们。低秩分解只用于证明：每当算法发现一个仍有较大 Bellman 误差的候选，就在至多 $d$ 维空间中获得了一个新的有效检验方向；这样的方向不可能无限产生。与线性 MDP 的已知特征不同，Bellman 秩是问题与假设类共同决定的分析复杂度，而非必然可访问的模型参数化。
+\end{explanationbox}
+
+\begin{annotationbox}[Bellman 秩不是转移矩阵秩]{易错点}
+它是平均 Bellman 误差矩阵在候选 roll-in 与候选预测器两个轴上的秩。高秩转移核可能因任务只关心少量价值方向而具有低 Bellman 秩；反过来，一个看似低维的状态表示若与假设类及占用分布不匹配，也未必给出低 Bellman 秩。讨论其大小时必须同时说明误差定义和假设类。
+\end{annotationbox}
+
+\subsection{两个典型例子}
+
+当 $H=1$ 时，问题退化为上下文线性赌博机。设初始状态来自 $\mu$，
+$\mathbb E[r(s,a)\mid s,a]=\langle\theta^\star,\phi(s,a)\rangle$，
+$\|\phi(s,a)\|_2\le1$，并取
+\[
+ \mathcal H_0=\{Q_\theta(s,a)=\langle\theta,\phi(s,a)\rangle:
+ \|\theta\|_2\le W\}.
+\]
+
+\SourceAnchor{src-c08-prop0803}
+\begin{bookobject}{Proposition}{8.3}{命题 8.3（上下文线性赌博机的 Q-Bellman 秩）}
+上述 $(M,\mathcal H)$ 的 Q-Bellman 秩至多为 $d$。
+\end{bookobject}
+
+\textbf{证明。}因 $H=1$，$V_{1,g}\equiv0$，所以
+\[
+ \mathcal E_0^{\mathrm Q}(f,g)
+ =\mathbb E_{s\sim\mu,a=\pi_f(s)}
+ \langle\theta_g-\theta^\star,\phi(s,a)\rangle.
+\]
+定义 $X_0(f)=\mathbb E_{s\sim\mu,a=\pi_f(s)}[\phi(s,a)]$ 和
+$W_0(g)=\theta_g-\theta^\star$，便得到所需的 $d$ 维因子分解。\(\square\)
+
+更一般地，若函数类满足线性 Bellman 完备性：存在参数变换 $\mathcal T_h$，使
+\[
+ r_h(s,a)+P_h^\star V_{h+1,g}(s,a)
+ =\phi(s,a)^\top\mathcal T_h(w_{h+1,g}),
+\]
+而 $Q_{h,g}(s,a)=\phi(s,a)^\top w_{h,g}$，则
+\[
+ \mathcal E_h(f,g)
+ =\left\langle
+ \mathbb E_{(s,a)\sim d_h^{\pi_f}}[\phi(s,a)],
+ w_{h,g}-\mathcal T_h(w_{h+1,g})
+ \right\rangle.
+\]
+因此可取
+\[
+ X_h(f)=\mathbb E_{d_h^{\pi_f}}[\phi(s,a)],
+ \qquad
+ W_h(g)=w_{h,g}-\mathcal T_h(w_{h+1,g}),
+\]
+从而 Bellman 秩至多为 $d$。
+
+\SourceAnchor{src-c08-prop0804}
+\begin{bookobject}{Proposition}{8.4}{命题 8.4（线性 Bellman 完备性蕴含 Q-Bellman 秩至多为 $d$）}
+上述 $X_h,W_h$ 是一个有效的秩-$d$ 分解。
+\end{bookobject}
+
+\textbf{证明。}固定 $f,g,h$。条件于 $(s_h,a_h)$ 并使用
+$\mathcal T_h$ 的定义，
+\[
+ \mathbb E[\ell_h(s_h,a_h,s_{h+1};g)\mid s_h,a_h]
+ =\bigl(w_{h,g}-\mathcal T_h(w_{h+1,g})\bigr)^\top\phi(s_h,a_h).
+\]
+再对 $(s_h,a_h)\sim d_h^{\pi_f}$ 取期望，即得
+$\mathcal E_h^{\mathrm Q}(f,g)=\langle X_h(f),W_h(g)\rangle$。\(\square\)
+
+\begin{annotationbox}[完备性如何诱导低秩分解]{公式解读}
+Bellman 残差本来是一个状态动作函数；完备性让它等于同一特征上的参数差
+\(\phi^\top(w_{h,g}-\mathcal T_h(w_{h+1,g}))\)。再对 $f$ 产生的占用分布取期望，状态动作依赖被压缩成平均特征 $X_h(f)$，而候选预测误差被压缩成 $W_h(g)$。这说明 Bellman 秩概括了“数据分布方向”和“残差参数方向”的双线性相互作用。
+\end{annotationbox}
+
+\begin{referencebox}[Bellman 秩覆盖的模型族]
+除线性完备类外，低 Bellman 秩框架还可容纳某些 $Q^\star/V^\star$ 结构、最优动作状态抽象、低维状态动作占用以及低秩转移模型。它提供的是统一的样本复杂度语言，并不意味着这些模型的计算问题同样容易。若候选类巨大且优化 oracle 不可实现，统计上可学习仍可能伴随计算困难。
+\end{referencebox}
+
+\subsection{乐观消除算法}
+
+\SourceAnchor{src-c08-alg08}
+\begin{bookobject}{Algorithm}{8}{算法 8：Bellman 秩乐观消除（Q/V 两种模式）}
+\textbf{输入：}迭代数 $T$、批量大小 $m$、半径 $R$、模式
+$\mathsf{mode}\in\{\mathrm Q,\mathrm V\}$。
+\begin{enumerate}
+\item 对 $t=0,1,\ldots,T-1$，选择
+\[
+ f_t\in\arg\max_{g\in\mathcal H}V_{0,g}(s_0)
+ \quad\text{s.t.}\quad
+ \sum_{i=0}^{t-1}\widehat{\mathcal E}_{i,h}(g)^2\le R^2,
+ \quad h=0,\ldots,H-1,
+\]
+其中
+$\widehat{\mathcal E}_{i,h}(g)=
+\mathbb E_{D_{i,h}}[\widetilde\ell_h(s,a,s';g)]$。
+\item 对每个 $h=0,1,\ldots,H-1$，执行 $\pi_{f_t}$ 到阶段 $h$ 以得到
+$s^j\sim d_h^{\pi_{f_t}}$，并采集 $m$ 个独立转移：Q 模式取
+$a^j=\pi_{h,f_t}(s^j)$；V 模式取
+$a^j\sim\operatorname{Unif}(\mathcal A)$；随后
+$(s')^j\sim P_h^\star(\cdot\mid s^j,a^j)$，形成 $D_{t,h}$。
+\item 迭代结束后，令
+\[
+ \widehat t\in\arg\min_{0\le t<T}
+ \sum_{h=0}^{H-1}\widehat{\mathcal E}_{t,h}(f_t),
+\]
+并返回 $\widehat\pi=\pi_{f_{\widehat t}}$。
+\end{enumerate}
+\end{bookobject}
+
+
+算法维护一个由历史 Bellman 误差约束定义的可行候选集合。在第 $t$ 轮，选择满足所有既往阶段约束且预测初始价值最大的候选 $f_t$。一种典型约束形式为
+\[
+ \sum_{i<t}\widehat{\mathcal E}_h(f_i,g)^2\le R^2
+ \qquad\text{对每个阶段 }h,
+\]
+其中 $g$ 是待检验候选，$\widehat{\mathcal E}_h$ 由新采集的批量轨迹估计。随后以 $\pi_{f_t}$ roll in，在各阶段收集用于 Q 型或 V 型误差估计的数据。运行 $T$ 轮后，输出自 Bellman 误差总和最小的某个迭代候选。
+
+\begin{annotationbox}[为何选择“乐观且尚未被证伪”的候选]{直观理解}
+可实现性与统一浓缩保证 $f^\star$ 始终可行，所以可行集合中的价值最大化使 $f_t$ 的预测起点价值至少与最优值一样高。若其真实策略表现差，性能差分恒等式就迫使它在某个阶段具有显著自 Bellman 误差；新数据会把这一误差转成约束，随后淘汰该候选或一整片相似候选。算法在“已经很好”和“产生新证伪方向”之间二选一。
+\end{annotationbox}
+
+\begin{annotationbox}[约束使用误差平方的原因]{公式解读}
+平方和与低秩因子分解结合后可写成一组线性预测的二次势能，并由椭圆势能控制新方向的累计宽度。若只累计带符号误差，不同轮次的正负偏差可能相互抵消；平方既避免抵消，又与最小二乘置信集合的几何形式一致。阈值 $R=\sqrt T\,\epsilon_{\mathrm{gen}}$ 则对应每轮经验误差约为统一估计精度的量级。
+\end{annotationbox}
+
+算法在计算上假设可以完成带历史约束的全局乐观优化。这常被表述为一个优化 oracle；对一般神经网络假设类，它可能是非凸且难解的。
+
+\begin{annotationbox}[统计保证不等于高效可实现]{实现说明}
+Bellman 秩算法通常枚举或优化整个假设类，并为每轮、每阶段收集独立批量数据，以便统一估计误差。这给出清晰的多项式样本界，却可能需要不可行的 oracle 和大量重置环境。实践算法若改为梯度训练、经验回放或共享数据，必须重新处理优化误差与数据依赖，不能直接沿用 oracle 分析。
+\end{annotationbox}
+
+\subsection{统一收敛与主定理}
+
+对数据集 $D=\{(s_i,a_i,s_i')\}_{i=1}^m$，记
+$\mathbb E_D[Z]=m^{-1}\sum_{i=1}^mZ(s_i,a_i,s_i')$。
+
+\SourceAnchor{src-c08-assump0805}
+\begin{bookobject}{Assumption}{8.5}{假设 8.5（Bellman 误差估计的一致收敛）}
+存在函数 $\epsilon_{\mathrm{gen}}(m,H,\delta)$，使对任意阶段 $h$、任意
+$(s,a,s')$ 上的分布 $\nu$，若 $D$ 含 $m$ 个来自 $\nu$ 的独立同分布样本，则以至少 $1-\delta$ 的概率，
+\[
+ \sup_{g\in\mathcal H}
+ \left|\mathbb E_D[\widetilde\ell_h(\cdot;g)]
+ -\mathbb E_{\nu}[\widetilde\ell_h(\cdot;g)]\right|
+ \le\epsilon_{\mathrm{gen}}(m,H,\delta),
+\]
+其中 Q 模式下 $\widetilde\ell_h=\ell_h$，V 模式下
+$\widetilde\ell_h=\widetilde\ell_h^{\mathrm V}$。
+\end{bookobject}
+
+\SourceAnchor{src-c08-thm0806}
+\begin{bookobject}{Theorem}{8.6}{定理 8.6（有界 Bellman 秩下的 PAC-RL）}
+固定 $\mathsf{mode}\in\{\mathrm Q,\mathrm V\}$。假设可实现性成立，且
+$(M,\mathcal H)$ 在相应模式下的 Bellman 秩至多为 $d$，因子范数由
+$B_X,B_W$ 控制。运行算法 8，令
+\[
+ \epsilon_{\mathrm{gen}}
+ :=\epsilon_{\mathrm{gen}}\!\left(m,H,\frac\delta{TH}\right).
+\]
+取
+\[
+ T=\left\lceil
+ cHd\log\left(
+ eHd\left(\frac{B_X^2B_W^2}{\epsilon_{\mathrm{gen}}^2}+1\right)
+ \right)\right\rceil,
+ \qquad R=\sqrt T\,\epsilon_{\mathrm{gen}},
+\]
+则算法输出策略 $\widehat\pi$ 的次优性满足
+\[
+ V_0^\star(s_0)-V_0^{\widehat\pi}(s_0)
+ \le C\epsilon_{\mathrm{gen}}
+ \sqrt{dH^3\log\left(
+ eHd\left(\frac{B_X^2B_W^2}{\epsilon_{\mathrm{gen}}^2}+1\right)
+ \right)}
+\]
+则上述界以至少 $1-\delta$ 的概率成立，其中 $c,C$ 为绝对常数。
+\end{bookobject}
+
+\SourceAnchor{src-c08-cor0807}
+\begin{bookobject}{Corollary}{8.7}{推论 8.7（有限假设类）}
+若 $|\mathcal H|<\infty$ 且 $\|Q_{h,g}\|_\infty\le H$，则
+\[
+ \epsilon_{\mathrm{gen}}
+ \le3H\sqrt{\frac{2\log(2|\mathcal H|TH/\delta)}{m}}.
+\]
+适用于 Q 模式；V 模式右端为同一表达式乘 $A$。代入定理 8.6 并选择使右端不超过 $\epsilon$ 的 $m$，即得显式 PAC 保证。
+\end{bookobject}
+
+\SourceAnchor{src-c08-cor0808}
+\begin{bookobject}{Corollary}{8.8}{推论 8.8（线性 Bellman 完备性）}
+在命题 8.4 的设定中，特征维数为 $d$、权重界为 $W$，以 Q 模式运行算法 8，则
+\[
+ \epsilon_{\mathrm{gen}}
+ \le3H\sqrt{\frac{2d\log(1+4Wm)+\log(TH/\delta)}{m}}.
+\]
+存在 $m,T$ 的选择，使算法以至少 $1-\delta$ 的概率输出
+$\epsilon$-最优策略，并满足
+\[
+ m=\widetilde O\!\left(\frac{d^2H^5}{\epsilon^2}\right),
+ \qquad T=\widetilde O(Hd).
+\]
+样本复杂度与 $|\mathcal S|$ 无关。算法按原写法每个阶段收集 $m$ 条独立 roll-in，共需 $O(mHT)$ 条轨迹；Q 模式可由同一批 $m$ 个完整回合同时构造各阶段数据，从而降为 $O(mT)$ 个完整回合。
+\end{bookobject}
+
+\begin{annotationbox}[有限类为何只出现 \(\log|\mathcal H|\)]{公式解读}
+对每个候选与阶段的经验误差应用 Hoeffding 型界，再对有限个事件联合，失败概率只通过对数进入半径。若 $\mathcal H$ 无限，就要用覆盖数、Rademacher 复杂度或其他统一复杂度替换 $\log|\mathcal H|$。这部分控制“能否估准误差”，Bellman 秩则控制“需要多少轮不同分布上的误差检验”，二者职责不同。
+\end{annotationbox}
+
+\subsection{模型族：更多有界 Bellman 秩例子}
+
+\subsubsection{线性 \texorpdfstring{$Q^\star$}{Q*} 与线性 \texorpdfstring{$V^\star$}{V*}}
+
+设已知特征 $\phi:\mathcal S\times\mathcal A\to\mathbb R^d$ 和
+$\psi:\mathcal S\to\mathbb R^d$ 均有欧氏范数至多一，且
+\[
+ Q_h^\star(s,a)=\langle\theta_h^\star,\phi(s,a)\rangle,
+ \qquad V_h^\star(s)=\langle w_h^\star,\psi(s)\rangle.
+\]
+将假设类限制为内部一致的参数对：
+\[
+ \mathcal H_h=\{(\theta,w):\|\theta\|_2\le W_1,\ \|w\|_2\le W_2,
+ \ \max_a\langle\theta,\phi(s,a)\rangle=\langle w,\psi(s)\rangle\ \forall s\}.
+\]
+
+\SourceAnchor{src-c08-prop0809}
+\begin{bookobject}{Proposition}{8.9}{命题 8.9（线性 $Q^\star$ 与 $V^\star$ 蕴含有界 Q-Bellman 秩）}
+在上述假设下，$(M,\mathcal H)$ 的 Q-Bellman 秩至多为 $2d$。
+\end{bookobject}
+
+\textbf{证明。}固定 $f,g,h$，把 $g$ 的相关参数记为 $(\theta_h,w_{h+1})$。由最优 Bellman 方程，
+\[
+ \mathcal E_h^{\mathrm Q}(f,g)
+ =\mathbb E_{(s,a)\sim d_h^{\pi_f}}
+ \left[\langle\theta_h-\theta_h^\star,\phi(s,a)\rangle
+ +\left\langle w_{h+1}-w_{h+1}^\star,
+ \mathbb E[\psi(s_{h+1})\mid s,a]\right\rangle\right].
+\]
+把两个 $d$ 维向量堆叠，取
+\[
+ W_h(g)=\begin{bmatrix}\theta_h-\theta_h^\star\\w_{h+1}-w_{h+1}^\star\end{bmatrix},
+ \quad
+ X_h(f)=\mathbb E_{d_h^{\pi_f}}
+ \begin{bmatrix}\phi(s,a)\\\mathbb E[\psi(s_{h+1})\mid s,a]\end{bmatrix},
+\]
+即得 $2d$ 维因子分解。\(\square\)
+
+若存在状态抽象 $\xi:\mathcal S\to\mathcal Z$，使
+$\xi(s)=\xi(s')$ 蕴含所有动作上的 $Q_h^\star(s,a)=Q_h^\star(s',a)$ 以及
+$V_h^\star(s)=V_h^\star(s')$，则对 $\mathcal Z$ 与
+$\mathcal Z\times\mathcal A$ 使用 one-hot 特征，可把它视作命题 8.9 的特例；复杂度依赖 $|\mathcal Z|$ 而非 $|\mathcal S|$。
+
+\subsubsection{低维占用结构}
+
+\SourceAnchor{src-c08-prop0810}
+\begin{bookobject}{Proposition}{8.10}{命题 8.10（低维状态动作占用蕴含有界 Q-Bellman 秩）}
+假设对每个 $h$ 存在 $\beta_h:\mathcal H\to\mathbb R^d$ 与
+$\psi_h:\mathcal S\times\mathcal A\to\mathbb R^d$，使
+\[
+ d_h^{\pi_f}(s,a)=\langle\beta_h(f),\psi_h(s,a)\rangle
+ \quad\forall f,s,a.
+\]
+则任意可实现假设类的 Q-Bellman 秩至多为 $d$。
+\end{bookobject}
+
+\textbf{证明。}对任意 $f,g$，
+\[
+ \mathcal E_h^{\mathrm Q}(f,g)
+ =\left\langle\beta_h(f),
+ \sum_{s,a}\psi_h(s,a)
+ \mathbb E[\ell_h(s,a,s';g)\mid s,a]\right\rangle,
+\]
+这就是所需因子分解。\(\square\)
+
+\SourceAnchor{src-c08-prop0811}
+\begin{bookobject}{Proposition}{8.11}{命题 8.11（低维状态占用蕴含有界 V-Bellman 秩）}
+若存在 $\beta_h:\mathcal H\to\mathbb R^d$ 与
+$\psi_h:\mathcal S\to\mathbb R^d$，使
+$d_h^{\pi_f}(s)=\langle\beta_h(f),\psi_h(s)\rangle$，则任意可实现假设类的 V-Bellman 秩至多为 $d$。
+\end{bookobject}
+
+\textbf{证明。}对任意 $f,g$，
+\[
+ \mathcal E_h^{\mathrm V}(f,g)
+ =\left\langle\beta_h(f),
+ \sum_s\psi_h(s)
+ \mathbb E[\ell_h(s,\pi_{h,g}(s),s';g)\mid s]\right\rangle.
+\]
+故结论成立。\(\square\)
+
+\subsubsection{低秩转移与表示学习}
+
+假设存在未知映射 $\mu_h^\star:\mathcal S\to\mathbb R^d$ 和
+$\phi_h^\star:\mathcal S\times\mathcal A\to\mathbb R^d$，使
+\[
+ P_h^\star(s'\mid s,a)=\langle\mu_h^\star(s'),\phi_h^\star(s,a)\rangle,
+ \qquad\sup_{s,a}\|\phi_h^\star(s,a)\|_2\le1,
+\]
+且对任意有界 $u:\mathcal S\to\mathbb R$，
+\[
+ \left\|\sum_s\mu_h^\star(s)u(s)\right\|_2
+ \le B_\mu\|u\|_\infty.
+\]
+
+\SourceAnchor{src-c08-prop0812}
+\begin{bookobject}{Proposition}{8.12}{命题 8.12（低秩转移蕴含有界 V-Bellman 秩）}
+若对所有 $h,g$ 有 $\|Q_{h,g}\|_\infty\le H$，则
+$(M,\mathcal H)$ 的 V-Bellman 秩至多为 $d$；可取
+$\sup_f\|X_h(f)\|_2\le1$、$\sup_g\|W_h(g)\|_2\le B_\mu H$。
+\end{bookobject}
+
+\textbf{证明。}$h=0$ 时，roll-in 状态恒为 $s_0$，故误差只依赖 $g$。任取单位向量 $u$，令
+$X_0(\cdot)=u$、$W_0(g)=\mathcal E_0^{\mathrm V}(\cdot,g)u$ 即可。
+对 $h\ge1$，定义
+\[
+ X_h(f)=\mathbb E_{(s,a)\sim d_{h-1}^{\pi_f}}[\phi_{h-1}^\star(s,a)].
+\]
+则 $\|X_h(f)\|_2\le1$，而阶段 $h$ 的状态分布满足
+\[
+ d_h^{\pi_f}(s)=\langle\mu_{h-1}^\star(s),X_h(f)\rangle.
+\]
+令
+\[
+ b_h(s;g)=\mathbb E_{a=\pi_{h,g}(s),,s'\sim P_h^\star}
+ [\ell_h(s,a,s';g)],
+ \qquad
+ W_h(g)=\sum_s\mu_{h-1}^\star(s)b_h(s;g).
+\]
+由于 $\|b_h(\cdot;g)\|_\infty\le H$，归一化假设给出
+$\|W_h(g)\|_2\le B_\mu H$；同时
+\[
+ \mathcal E_h^{\mathrm V}(f,g)
+ =\sum_s d_h^{\pi_f}(s)b_h(s;g)
+ =\langle X_h(f),W_h(g)\rangle.
+\]
+这完成证明。\(\square\)
+
+\subsubsection{稀疏线性 MDP 与特征选择}
+
+设已知环境特征 $\phi:\mathcal S\times\mathcal A\to\mathbb R^D$，但真实转移只依赖未知支撑
+$K^\star\subset[D]$，$|K^\star|=s\ll D$，并在这些坐标上具有秩-$s$ 分解。
+
+\SourceAnchor{src-c08-cor0813}
+\begin{bookobject}{Corollary}{8.13}{推论 8.13（关于 $s$ 多项式、关于 $D$ 多对数的特征选择）}
+固定 $s$，令 $\Phi$ 为有限的 $s$ 坐标候选支撑族；每个
+$K\in\Phi$ 对应阶段化线性 Q 类 $\mathcal H(\phi_K)$，并取
+$\mathcal H=\bigcup_{K\in\Phi}\mathcal H(\phi_K)$。若可实现性成立且
+$(M,\mathcal H)$ 的 V-Bellman 秩至多为 $s$，则 V 模式算法 8 的
+$\epsilon_{\mathrm{gen}}$ 只通过 $\log|\Phi|$ 依赖候选族。若 $\Phi$ 是
+$[D]$ 的全部 $s$ 元子集，则
+\[
+ \log|\Phi|=\log\binom Ds\le s\log(eD/s),
+\]
+因此 PAC 样本复杂度关于 $s$ 为多项式、关于 $D$ 为多对数，另有
+$(H,A,1/\epsilon,1/\delta)$ 的对数因子。
+\end{bookobject}
+
+\textbf{证明。}对每个候选表示应用一致收敛界，再对 $\Phi$ 联合，只会把
+$\log(1/\delta)$ 替换为 $\log(|\Phi|/\delta)$。将所得
+$\epsilon_{\mathrm{gen}}$ 代入定理 8.6，并使用上述组合数界即得。\(\square\)
+
+\subsection{分析骨架}
+
+对迭代 $t$、阶段 $h$，算法采集独立同分布批量
+$D_{t,h}=\{(s_i,a_i,s_i')\}_{i=1}^m$，并定义
+\[
+ \widehat{\mathcal E}_{t,h}(g)
+ =\mathbb E_{D_{t,h}}[\widetilde\ell_h(s,a,s';g)].
+\]
+按数据采集方式与 V 模式的重要性加权恒等式，
+$\mathbb E[\widehat{\mathcal E}_{t,h}(g)\mid\mathcal H_{<t}]
+=\mathcal E_h^{\mathsf{mode}}(f_t,g)$。
+
+\SourceAnchor{src-c08-lem0814}
+\begin{bookobject}{Lemma}{8.14}{引理 8.14（一致估计事件）}
+令
+$\epsilon_{\mathrm{gen}}=epsilon_{\mathrm{gen}}(m,H,\delta/(TH))$。
+以至少 $1-\delta$ 的概率，对所有 $0\le t<T$、$0\le h<H$ 和
+$g\in\mathcal H$ 同时有
+\[
+ \left|\widehat{\mathcal E}_{t,h}(g)
+ -\mathcal E_h^{\mathsf{mode}}(f_t,g)\right|
+ \le\epsilon_{\mathrm{gen}}.
+\]
+\end{bookobject}
+
+\textbf{证明。}条件于 $\mathcal H_{<t}$，$D_{t,h}$ 来自某个固定分布的独立同分布样本。对固定 $(t,h)$ 以失败概率 $\delta/(TH)$ 应用假设 8.5，再对 $t,h$ 联合即得。\(\square\)
+
+以下条件于引理 8.14 的事件，并使用 $W_h(f^\star)=0$ 的标准平移。
+
+\SourceAnchor{src-c08-lem0815}
+\begin{bookobject}{Lemma}{8.15}{引理 8.15（可行性与乐观性）}
+若 $R=\sqrt T\epsilon_{\mathrm{gen}}$，则 $f^\star$ 在每轮均可行，因而
+\[
+ V_{0,f_t}(s_0)\ge V_0^\star(s_0).
+\]
+\end{bookobject}
+
+\textbf{证明。}可实现性与最优 Bellman 方程说明，对任意 $(s,a)$，
+\[
+ \mathbb E_{s'\sim P_h^\star(\cdot\mid s,a)}
+ [\ell_h(s,a,s';f^\star)]=0,
+\]
+故两种模式下任意 roll-in $f$ 都有
+$\mathcal E_h^{\mathsf{mode}}(f,f^\star)=0$。引理 8.14 因此给出
+$|\widehat{\mathcal E}_{i,h}(f^\star)|\le\epsilon_{\mathrm{gen}}$，于是
+\[
+ \sum_{i=0}^{t-1}\widehat{\mathcal E}_{i,h}(f^\star)^2
+ \le t\epsilon_{\mathrm{gen}}^2
+ \le T\epsilon_{\mathrm{gen}}^2=R^2.
+\]
+所以 $f^\star$ 可行；$f_t$ 在可行集合中最大化 $V_{0,g}(s_0)$，便有
+$V_{0,f_t}(s_0)\ge V_{0,f^\star}(s_0)=V_0^\star(s_0)$。\(\square\)
+
+\SourceAnchor{src-c08-lem0816}
+\begin{bookobject}{Lemma}{8.16}{引理 8.16（由自 Bellman 误差控制性能）}
+对每个 $t$，
+\[
+ V_0^\star(s_0)-V_0^{\pi_{f_t}}(s_0)
+ \le\left|\sum_{h=0}^{H-1}\mathcal E_h^{\mathsf{mode}}(f_t,f_t)\right|
+ =\left|\sum_{h=0}^{H-1}\langle X_h(f_t),W_h(f_t)\rangle\right|.
+\]
+\end{bookobject}
+
+\textbf{证明。}引理 8.15 给出
+$V_0^\star\le V_{0,f_t}$。沿真实 MDP 中 $\pi_{f_t}$ 的轨迹，
+$a_h=\pi_{h,f_t}(s_h)$ 且
+$V_{h,f_t}(s_h)=Q_{h,f_t}(s_h,a_h)$，故
+\[
+ V_{0,f_t}(s_0)-\sum_{h=0}^{H-1}r_h(s_h,a_h)
+ =\sum_{h=0}^{H-1}\ell_h(s_h,a_h,s_{h+1};f_t).
+\]
+取期望后，右端对 Q 模式就是自误差之和；对 V 模式，因为被检验者也是
+$f_t$，动作同样为其贪心动作，仍是同一和式。再用 Bellman 秩分解即得。\(\square\)
+
+\textbf{定理 8.6 的证明。}固定 $\lambda>0$，对每个阶段定义
+\[
+ \Sigma_{t,h}=\lambda I+
+ \sum_{i=0}^{t-1}X_h(f_i)X_h(f_i)^\top.
+\]
+由 $f_t$ 可行以及一致估计事件，
+\[
+ \sum_{i=0}^{t-1}\langle X_h(f_i),W_h(f_t)\rangle^2
+ \le2\sum_{i=0}^{t-1}\widehat{\mathcal E}_{i,h}(f_t)^2
+ +2t\epsilon_{\mathrm{gen}}^2
+ \le4T\epsilon_{\mathrm{gen}}^2.
+\]
+所以
+\[
+ \|W_h(f_t)\|_{\Sigma_{t,h}}^2
+ \le\lambda B_W^2+4T\epsilon_{\mathrm{gen}}^2.
+\tag{8.4}
+\]
+另一方面，矩阵行列式引理给出
+\[
+ \sum_{t=0}^{T-1}\log\left(1+
+ \|X_h(f_t)\|_{\Sigma_{t,h}^{-1}}^2\right)
+ =\log\frac{\det\Sigma_{T,h}}{\det(\lambda I)}
+ \le d\log\left(1+\frac{TB_X^2}{d\lambda}\right).
+\]
+对 $h$ 求和并对 $t$ 平均，存在 $t^\star<T$，使对每个 $h$ 都有
+\[
+ \|X_h(f_{t^\star})\|_{\Sigma_{t^\star,h}^{-1}}^2
+ \le\exp\left\{\frac{Hd}{T}
+ \log\left(1+\frac{TB_X^2}{d\lambda}\right)\right\}-1.
+\tag{8.5}
+\]
+由引理 8.16、Cauchy--Schwarz、式 (8.4) 与 (8.5)，
+\[
+ V_0^\star-V_0^{\pi_{f_{t^\star}}}
+ \le H\sqrt{\lambda B_W^2+4T\epsilon_{\mathrm{gen}}^2}
+ \sqrt{\exp\left\{\frac{Hd}{T}
+ \log\left(1+\frac{TB_X^2}{d\lambda}\right)\right\}-1}.
+\]
+选择
+\[
+ \lambda=\frac{B_X^2B_W^2}{B_X^2B_W^2/\epsilon_{\mathrm{gen}}^2+1},
+ \quad
+ L=\log\left(eHd\left(\frac{B_X^2B_W^2}
+ {\epsilon_{\mathrm{gen}}^2}+1\right)\right),
+ \quad T=\lceil cHdL\rceil,
+\]
+其中 $c$ 足够大，则 $\lambda B_W^2\le\epsilon_{\mathrm{gen}}^2$，并且指数中的量不超过一。使用
+$e^x-1\le2x$（$x\in[0,1]$），得到
+\[
+ V_0^\star-V_0^{\pi_{f_{t^\star}}}
+ \le C_0\epsilon_{\mathrm{gen}}\sqrt{dH^3L}.
+\]
+算法输出的是经验自误差和最小的 $\widehat t$。一致事件给出
+\[
+ \sum_h\mathcal E_h^{\mathsf{mode}}(f_{\widehat t},f_{\widehat t})
+ \le\sum_h\widehat{\mathcal E}_{\widehat t,h}(f_{\widehat t})+H\epsilon_{\mathrm{gen}}
+ \le\sum_h\mathcal E_h^{\mathsf{mode}}(f_{t^\star},f_{t^\star})+2H\epsilon_{\mathrm{gen}}.
+\]
+再次应用引理 8.16；因 $L\ge1,d\ge1$，附加项可吸收进主项常数，得到定理所述界。\(\square\)
+
+\begin{annotationbox}[性能差分等式为何是消除算法的发动机]{推导补充}
+从阶段 $0$ 开始，将 $V_{h,f}(s_h)$ 减去真实奖励与下一阶段 $V_{h+1,f}(s_{h+1})$，沿 $\pi_f$ 的轨迹求和。相邻阶段的价值项望远镜消去，终端价值为零，留下预测初始价值减真实累计回报。于是一个“过度乐观但表现差”的候选必然留下可观测的 Bellman 残差，不可能在所有阶段同时隐藏。
+\end{annotationbox}
+
+第三步，代入低秩分解
+\[
+ \mathcal E_h(f_i,f_t)=\langle X_h(f_i),W_h(f_t)\rangle.
+\]
+历史约束限制 $W_h(f_t)$ 在已观测 $X_h(f_i)$ 方向上的投影；若当前自误差仍大，则 $X_h(f_t)$ 必须贡献一个尚未被充分覆盖的新方向。对每个阶段构造正则化矩阵
+\[
+ \Sigma_{h,t}=\lambda I+\sum_{i<t}X_h(f_i)X_h(f_i)^\top,
+\]
+并应用椭圆势能引理，便可限制这种事件出现的总次数。最后在 $H$ 个阶段间作求和或抽屉论证，得到主定理中的 $Hd$ 与对数因子。
+
+\begin{annotationbox}[这里与 LinUCB 的势能证明相同又不同]{前后联系}
+相同之处是行列式势能限制低维空间中“新方向”的次数；不同之处是 LinUCB 的特征 $x_t$ 已知且直接用于选动作，而这里的 $X_h(f_t)$ 只是占用分布的抽象嵌入，算法未必知道它。势能因此只证明消除过程不会持续太久，并不直接给出可计算的 UCB 指标。这是从显式线性结构到隐式双线性结构的关键跨越。
+\end{annotationbox}
+
+\begin{referencebox}[与 Bellman--Eluder 维数和 witness rank]
+Bellman 秩以矩阵低秩刻画平均残差结构，后续工作用 Bellman--Eluder 维数、witness rank 与双线性类等概念进一步分离探索复杂度、函数逼近复杂度和可检验性。这些量在不同模型族上可能更紧，但共同思想都是：用策略诱导的数据分布检验 Bellman 一致性，并量化还能产生多少个统计上独立的新检验方向。
+\end{referencebox}
+
+\begin{referencebox}[从 Bellman 误差到 actor--critic、GAE 与 PPO]
+actor--critic 中 critic 的 TD 残差也是单步 Bellman 残差；GAE 对多步 TD 残差作指数加权，以偏差--方差折中构造优势估计；PPO 再用该优势更新策略并限制策略比率变化。它们与本章共享“用 Bellman 残差连接价值预测与策略表现”的语言，但本章依赖可实现性、统一检验和低 Bellman 秩给出全局探索保证，常用 PPO/GAE 分析并不会自动满足这些条件。
+\end{referencebox}
+
+\subsection{文献说明与进一步阅读}
+
+Bellman 秩由 Jiang 等（2017）提出，用于刻画一个策略收集的数据可以检验多少候选价值函数；原始表述对应本章的 V 型版本。后续工作区分了以 roll-in 策略的状态动作占用定义误差的 Q 型版本，以及把 roll-in 状态与被检验候选的贪心动作配对的 V 型版本，参见 Du 等（2021）和 Jin 等（2021）。本章聚焦返回单个近最优策略的 PAC-RL。遗憾保证更为细致：V 型误差通常需要显式探索或重要性加权，Dong 等（2020）用采样与消除过程得到平方根时域型遗憾；Q 型误差可在策略数据上估计，Jin 等（2021）给出相应的平方根型遗憾。线性 Bellman 完备性下的相关遗憾结果见 Zanette 等（2020）。
+
+Du 等（2021）的双线性类是 Bellman 秩的自然扩展，以平均 Bellman 误差的低秩分解统一多类低复杂度模型，并启发了本章 PAC 证明中的椭圆势能论证。另一条复杂度路线是 Russo 与 Van Roy（2013）在赌博机中提出的 Eluder 维数及其 RL 推广；Bellman--Eluder 维数与双线性秩并不等价，前者量化候选被排除的速度，后者通常更容易在标准参数模型中验证。双线性类还覆盖 Sun 等（2019）的 witness-rank 条件以及 Kearns 与 Koller（1999）的因子 MDP；不同复杂度量之间可能存在指数分离。
+
+低秩模型中的特征选择与表示学习已出现在 Jiang 等（2017）；后续的 oracle 高效方法和更精细统计保证见 Agarwal 等（2020）与 Uehara 等（2021），模型无关处理见 Modi 等（2021）。稀疏线性 MDP 见 Hao 等（2021）；线性混合模型见 Modi、Ayoub、Zhou 等人的系列工作；线性 $Q^\star$--$V^\star$ 与低占用模型在 Du 等（2021）中明确给出。Foster 等（2023）从渐近极小极大角度提出 decision--estimation coefficient，以 Le Cam 型估计刻画交互学习的必要与充分复杂度。
+
+\section*{讲义参考文献}
+\addcontentsline{toc}{section}{讲义参考文献}
+\begin{thebibliography}{99}
+\bibitem{robbins1952} H. Robbins. Some Aspects of the Sequential Design of Experiments. 1952.
+\bibitem{auer2002} P. Auer, N. Cesa-Bianchi, and P. Fischer. Finite-time Analysis of the Multiarmed Bandit Problem. 2002.
+\bibitem{abbasi2011} Y. Abbasi-Yadkori, D. P\'{a}l, and C. Szepesv\'{a}ri. Improved Algorithms for Linear Stochastic Bandits. 2011.
+\bibitem{lattimore2020} T. Lattimore and C. Szepesv\'{a}ri. \emph{Bandit Algorithms}. 2020.
+\bibitem{azar2017} M. Azar, I. Osband, and R. Munos. Minimax Regret Bounds for Reinforcement Learning. 2017.
+\bibitem{jin2018} C. Jin, Z. Allen-Zhu, S. Bubeck, and M. Jordan. Is Q-learning Provably Efficient? 2018.
+\bibitem{jin2020} C. Jin, Z. Yang, Z. Wang, and M. Jordan. Provably Efficient Reinforcement Learning with Linear Function Approximation. 2020.
+\bibitem{jiang2017} N. Jiang, A. Krishnamurthy, A. Agarwal, J. Langford, and R. Schapire. Contextual Decision Processes with Low Bellman Rank are PAC-Learnable. 2017.
+\end{thebibliography}
+
+\end{document}
